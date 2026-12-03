@@ -68,6 +68,26 @@ mkdir -p "$TMP/old"; touch -d "@$((NOW - 10*86400))" "$TMP/old"
 run "$TMP/armed" "$TMP/old" "sim_none"
 has "10 day(s) ago" "$OUT" "the age is stated"
 has "may understate reality" "$OUT" "and its effect on the verdict"
+# False-green review 2026-12-03: "0 pending" on 10-day-old lists proves nothing,
+# yet it said "compliant", exit 0. home-watch reads the AUTOMATION BROKEN line.
+ok 2 "$RC" "exit 2 — never compliant on stale lists"
+has "^AUTOMATION BROKEN: apt lists 10 day(s) old" "$OUT" "the broken automation is named for home-watch"
+no "VERDICT: compliant" "$OUT" "no compliant verdict"
+
+echo "case E2 — lists directory missing ⇒ freshness unknown, never compliant"
+run "$TMP/armed" "$TMP/nolists" "sim_none"
+ok 2 "$RC" "exit 2"
+has "^AUTOMATION BROKEN: apt lists missing" "$OUT" "named"
+
+echo "case D2 — unarmed VM with nothing pending is NOT compliant"
+run "$TMP/unarmed" "$TMP/lists" "sim_none"
+ok 2 "$RC" "exit 2 — nothing will install the next security fix"
+has "^AUTOMATION BROKEN: unattended-upgrades not armed" "$OUT" "named"
+no "VERDICT: compliant" "$OUT" "no compliant verdict"
+
+echo "case A2 — CONTROL: healthy VM carries no AUTOMATION BROKEN line"
+run "$TMP/armed" "$TMP/lists" "sim_sec"
+no "AUTOMATION BROKEN" "$OUT" "silent when armed with fresh lists"
 
 echo "case F — the measurement itself fails ⇒ sentinel, never a green light"
 run "$TMP/armed" "$TMP/lists" "true"

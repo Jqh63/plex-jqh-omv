@@ -91,15 +91,24 @@ echo
 
 # ── Freshness of the package lists ─────────────────────────────────────────
 # Stale lists make every verdict below optimistic without ever erroring out.
+# `broken` (false-green review 2026-12-03): with stale or missing lists, or no
+# armed automation, "0 pending" proves nothing — it used to say "compliant",
+# exit 0. It now prints `AUTOMATION BROKEN: <cause>` (parsed by home-watch in
+# the knowledge-base, which mails on transition) and never exits 0.
+broken=""
+[ "$armed" = "yes" ] || broken="unattended-upgrades not armed"
 if [ -d "$LISTS_DIR" ]; then
   lists_epoch="$(stat -c %Y "$LISTS_DIR" 2>/dev/null || echo 0)"
   age_days=$(( (NOW - lists_epoch) / 86400 ))
   printf 'apt lists refreshed: %s (%d day(s) ago)\n' \
     "$(date -d "@$lists_epoch" '+%F %T' 2>/dev/null || echo '?')" "$age_days"
-  [ "$age_days" -gt "$STALE_LISTS_DAYS" ] && \
+  if [ "$age_days" -gt "$STALE_LISTS_DAYS" ]; then
     echo "  ⚠️  Older than ${STALE_LISTS_DAYS}d — the counts below may understate reality."
+    broken="${broken:+$broken; }apt lists $age_days day(s) old (refresh timer dead?)"
+  fi
 else
   echo "apt lists refreshed: UNKNOWN ($LISTS_DIR missing)"
+  broken="${broken:+$broken; }apt lists missing ($LISTS_DIR)"
 fi
 echo
 
@@ -119,6 +128,11 @@ count="$(printf '%s' "$pending" | grep -c . || true)"
 if [ "$count" -eq 0 ]; then
   echo "pending: 0 package(s) — measured, not assumed."
   echo
+  if [ -n "$broken" ]; then
+    echo "AUTOMATION BROKEN: $broken"
+    echo "VERDICT: not compliant — 0 pending proves nothing while the automation is broken"
+    exit 2
+  fi
   echo "VERDICT: compliant (nothing to install)"
   exit 0
 fi
@@ -158,6 +172,8 @@ echo "  covered by unattended-upgrades: $n_auto${auto:+ —$auto}"
 echo "  NEEDS A MANUAL GESTURE:         $n_manual${manual:+ —$manual}"
 echo
 
+[ -n "$broken" ] && { echo "AUTOMATION BROKEN: $broken"; echo; }
+
 if [ "$n_manual" -gt 0 ]; then
   # The route comes first: it existed for weeks while this line still sent
   # the admin through an IAP session for the very same dist-upgrade.
@@ -171,5 +187,9 @@ if [ "$n_manual" -gt 0 ]; then
   exit 2
 fi
 
+if [ -n "$broken" ]; then
+  echo "VERDICT: not compliant — the automation meant to install them is broken"
+  exit 2
+fi
 echo "VERDICT: compliant (all pending updates are covered automatically)"
 exit 0

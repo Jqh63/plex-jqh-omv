@@ -141,7 +141,8 @@ restore_freeze() {  # <venv> <freeze>
 }
 
 upgrade_one() {  # prints its own lines; returns 0 DONE / 1 FAILED / 2 ROLLED BACK
-  local v="$1" lock freeze="$STATE_DIR/$1.freeze" extra
+  local v="$1" lock freeze="$STATE_DIR/$1.freeze"
+  local -a extra
   lock="$(lock_of "$v")"
   echo; echo "--- $v"
   [ -f "$lock" ] || { echo "FAILED: missing $lock"; return 1; }
@@ -162,11 +163,12 @@ upgrade_one() {  # prints its own lines; returns 0 DONE / 1 FAILED / 2 ROLLED BA
   fi
   # What the lock does not list goes (old tooling, deps dropped upstream).
   # Names come from pip's own list, normalised; never from the caller.
-  extra="$(comm -23 <(installed "$v" | cut -d= -f1) <(lock_pins "$lock" | cut -d= -f1) | tr '\n' ' ')"
-  if [ -n "${extra// /}" ]; then
-    echo "removing (not in the lock): $extra"
-    # shellcheck disable=SC2086  # word splitting wanted: one name per word
-    pip_as "$v" uninstall -y $extra || echo "WARN: uninstall failed — extras left in place"
+  # An array, never an unquoted string: the names come from pip run as the
+  # service user, and root must not glob-expand them (scan finding F9).
+  mapfile -t extra < <(comm -23 <(installed "$v" | cut -d= -f1) <(lock_pins "$lock" | cut -d= -f1))
+  if [ "${#extra[@]}" -gt 0 ]; then
+    echo "removing (not in the lock): ${extra[*]}"
+    pip_as "$v" uninstall -y "${extra[@]}" || echo "WARN: uninstall failed — extras left in place"
   fi
   echo "after : $(pip_as "$v" list --format=freeze | tr '\n' ' ')"
   $SYSTEMCTL restart "$v"

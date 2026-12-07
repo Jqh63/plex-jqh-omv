@@ -45,7 +45,7 @@ case "\$*" in
   "list --format=freeze") cat "\$S/installed" ;;
   "install --require-hashes --no-deps --only-binary=:all: -r /dev/stdin")
     cat > "\$S/asked"; [ -e "\$S/pip-fails" ] && exit 1
-    keep="\$(grep -i '^setuptools' "\$S/installed")"
+    keep="\$(grep -i -e '^setuptools' -e '^[*]' "\$S/installed")"
     { grep -E '^[a-z].*==' "\$S/asked" | sed 's/ \\\\\$//'; [ -n "\$keep" ] && echo "\$keep"; } > "\$S/installed"
     [ -e "\$S/broken" ] && touch "\$S/broken-active"; true ;;
   "install --no-deps --only-binary=:all: -r /dev/stdin") cat > "\$S/installed"; rm -f "\$S/broken-active" ;;
@@ -165,6 +165,16 @@ printf 'fastapi==1.0\n' > "$L/nohash";                                    ok 1 "
 sed 's/sha256:0/sha256:/' "$L/good" > "$L/short";                         ok 1 "$(lint "$L/short")" "63-hex hash refused"
 sed 's/^\(fastapi==0.162.0\) \\$/\1/' "$L/good" > "$L/open";              ok 1 "$(lint "$L/open")" "hash not attached to a pin refused"
 : > "$L/empty";                                                           ok 1 "$(lint "$L/empty")" "empty lock refused"
+
+echo "case J — an extra named like a glob reaches pip verbatim (scan F9)"
+# The names come from pip run as the service user: root must pass them as
+# data, never let the shell expand them against its working directory.
+setup "$TMP/j"
+for v in wol-relay pock-sync; do echo '*==1.0' >> "$TMP/j/st/$v/installed"; done
+(cd "$TMP/j" && run "$TMP/j" upgrade)
+CALLS="$(cat "$TMP/j/calls")"
+has '^uninstall -y \* setuptools$' "$CALLS" "uninstall gets the literal *"
+hasnt '^uninstall -y .*locks' "$CALLS" "no file of root's cwd in the uninstall argv"
 
 echo "case I — unknown mode refused"
 setup "$TMP/i"; run "$TMP/i" "upgrade --index-url x"

@@ -655,7 +655,10 @@ sudo systemctl stop caddy && sudo systemctl disable caddy
 
 # Non-priv user for uvicorn
 sudo useradd -r -s /usr/sbin/nologin -d /opt/wol-relay -m wol || true
-sudo chown -R wol:wol /opt/wol-relay
+# /opt/wol-relay stays root's: root runs scripts/ from it (bootstrap step 3
+# enforces it). Only the venv belongs to wol.
+sudo chown root:root /opt/wol-relay && sudo chmod 0755 /opt/wol-relay
+sudo install -d -o wol -g wol -m 0755 /opt/wol-relay/venv
 sudo -u wol python3 -m venv /opt/wol-relay/venv
 # Empty venv on purpose: the first deploy.sh syncs it to the hashed lock
 # (relay/scripts/requirements-wol-relay.lock) before pushing the app.

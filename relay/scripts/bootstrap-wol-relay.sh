@@ -235,6 +235,13 @@ else
 fi
 
 # --- 3. dispatch.sh --------------------------------------------------------
+# /opt/wol-relay is the parent of scripts/, which root executes. Owned by `wol`
+# (README step 4 until 2026-12-07), it let `wol` rename scripts/ away and plant
+# its own: code as wol (e.g. a lock pushed by the deploy key, pip runs as wol
+# outside the unit's sandbox) became root. Root owns it; wol keeps venv/ and
+# the files root installs for it (app.py, window).
+chown root:root /opt/wol-relay
+chmod 0755 /opt/wol-relay
 install -d -m 0755 -o root -g root /opt/wol-relay/scripts
 install -m 0755 -o root -g root "$DISPATCH_SRC" /opt/wol-relay/scripts/dispatch.sh
 echo "[bootstrap] /opt/wol-relay/scripts/dispatch.sh installed"

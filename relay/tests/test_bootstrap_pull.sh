@@ -133,6 +133,20 @@ new_state; mkdir -p "$ST/state"
 run "$C3"$'\n'; wait
 [ "$RC" -eq 75 ] && [ ! -s "$MARK" ] && ok "a second run is refused while one holds the lock" || ko "lock (rc=$RC out=$OUT)"
 
+# The upgrade lock sits in deploy's home: root must only ever test it as deploy.
+cat > "$T/as-deploy" <<'A'
+#!/usr/bin/env bash
+echo "as deploy: $*" >> "$AS_LOG"; exec "$@"
+A
+chmod +x "$T/as-deploy"
+new_state; UL="$ST/upgrade.lock"; : > "$UL"; export AS_LOG="$ST/as.log"
+( exec 9>"$UL"; flock 9; sleep 3 ) & sleep 0.5
+run "$C3"$'\n' BP_UPGRADE_LOCK="$UL" BP_AS_DEPLOY="$T/as-deploy"; wait
+[ "$RC" -eq 75 ] && [ ! -s "$MARK" ] && ok "refused while an OS upgrade holds its lock" || ko "upgrade lock held (rc=$RC out=$OUT)"
+grep -q "^as deploy: timeout 10 flock -n $UL true$" "$AS_LOG" 2>/dev/null \
+  && ok "the upgrade lock is tested as deploy, bounded (scan F16)" || ko "upgrade lock opened by root: $(cat "$AS_LOG" 2>/dev/null)"
+unset AS_LOG
+
 echo "case G — privilege boundary"
 grep -q 'bootstrap-pull\|relayboot' "$S/sudoers.deploy" && ko "sudoers.deploy mentions bootstrap-pull/relayboot" || ok "sudoers.deploy grants nothing on bootstrap-pull"
 rules="$(grep -vE '^\s*(#|$|Defaults)' "$S/sudoers.relayboot")"

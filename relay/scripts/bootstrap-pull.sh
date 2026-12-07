@@ -38,6 +38,7 @@ HEALTH_CMD="${BP_HEALTH_CMD:-curl -fsS --max-time 10 http://127.0.0.1:8000/healt
 SSHD_T="${BP_SSHD_T:-/usr/sbin/sshd -t}"
 VISUDO="${BP_VISUDO:-visudo}"
 UPGRADE_LOCK="${BP_UPGRADE_LOCK:-/home/deploy/upgrade-logs/.lock}"
+AS_DEPLOY="${BP_AS_DEPLOY:-runuser -u deploy --}"
 KEEP=10
 
 GIT_DIR_BARE="$STATE/repo.git"
@@ -95,7 +96,10 @@ install -d -m 0755 "$STATE" && install -d -m 0755 "$LOG_DIR" \
 exec 9>"$STATE/.lock"
 flock -n 9 || { echo "[bootstrap-pull] another bootstrap is running — see bootstrap-log" >&2; exit 75; }
 # Not while apt holds the VM (route `upgrade`): the bootstrap may apt-get too.
-if [ -e "$UPGRADE_LOCK" ] && ! flock -n "$UPGRADE_LOCK" true 2>/dev/null; then
+# That lock lives in deploy's home: opened as deploy, never as root (a symlink
+# swapped in after -e would make root create or open any path — scan F16), and
+# bounded (a FIFO would hang the bootstrap). Timeout or doubt ⇒ refuse.
+if [ -e "$UPGRADE_LOCK" ] && ! $AS_DEPLOY timeout 10 flock -n "$UPGRADE_LOCK" true 2>/dev/null; then
   echo "[bootstrap-pull] an OS upgrade is running — retry after upgrade-log says finished" >&2; exit 75
 fi
 

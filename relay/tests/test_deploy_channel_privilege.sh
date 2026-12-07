@@ -15,6 +15,8 @@
 # C. dispatch.sh, run for real against a stub sudo: the apply-* routes work
 #    WITHOUT any staged unit, never touch /etc/systemd, and the legacy
 #    push-*-service routes drain stdin and stage nothing.
+# D. /opt/wol-relay, parent of the root-executed scripts/, is root's (scan
+#    F1/F2, 2026-12-07): owned by `wol`, it let wol swap scripts/ for its own.
 #
 # Usage: bash relay/tests/test_deploy_channel_privilege.sh
 set -uo pipefail
@@ -130,6 +132,33 @@ for r in push-service push-home-watch-service push-home-watch-timer push-pock-sy
     ko "$r: still stages a unit ($(ls -A "$tmp/staging" | tr '\n' ' '))"
   fi
 done
+
+echo "D. parent of root-executed scripts/ is root's"
+BOOT="$HERE/../scripts/bootstrap-wol-relay.sh"
+README="$HERE/../README.md"
+# Echoes why a bootstrap leaves /opt/wol-relay to someone else (empty = ok):
+# it must chown it root:root AND chmod it 0755, both before scripts/ is filled.
+parent_violations() {
+  awk '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*chown root:root \/opt\/wol-relay[[:space:]]*$/ { own = NR }
+    /^[[:space:]]*chmod 0755 \/opt\/wol-relay[[:space:]]*$/      { mode = NR }
+    /^[[:space:]]*install .*\/opt\/wol-relay\/scripts/ && !first { first = NR }
+    END {
+      if (!own)  print "no chown root:root /opt/wol-relay"
+      if (!mode) print "no chmod 0755 /opt/wol-relay"
+      if (own && first && own > first)   print "chown after scripts/ is installed"
+      if (mode && first && mode > first) print "chmod after scripts/ is installed"
+    }' "$1"
+}
+v="$(parent_violations "$BOOT")"
+if [ -z "$v" ]; then ok "bootstrap hands /opt/wol-relay to root before scripts/"; else ko "bootstrap: $v"; fi
+# Control: the pre-fix bootstrap (no such lines) must be flagged.
+grep -vE '^(chown root:root|chmod 0755) /opt/wol-relay$' "$BOOT" > "$tmp/boot-old"
+if [ -n "$(parent_violations "$tmp/boot-old")" ]; then ok "control: pre-fix bootstrap flagged"; else ko "control: pre-fix bootstrap passes"; fi
+if grep -qE 'chown -R wol(:wol)? /opt/wol-relay[[:space:]]*$' "$README"; then
+  ko "README still hands the whole /opt/wol-relay to wol"
+else ok "README keeps /opt/wol-relay root's"; fi
 
 echo "== $pass ok, $fail fail"
 [ "$fail" -eq 0 ]

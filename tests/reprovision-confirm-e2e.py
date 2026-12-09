@@ -29,6 +29,11 @@ Rows:
   K. NO GREEN INHERITED   — after a host change (settings OR accepted link) the
      old home's cached green is not pre-painted on the new one; a same-host
      save still pre-paints it (positive control).
+  L. TOKEN NOT CARRIED TO A NEW RELAY — same host, stored token, a link that
+     changes ONLY `?relay=` and is accepted: the stored token is dropped, never
+     sent to the new origin (claude-security F1, 2026-12-09: the same-host merge
+     copied it, and the prompt listed only the relay). Controls: the link that
+     brings its own token keeps it; a bare same-host link keeps the stored one.
 
 Run: python3 tests/reprovision-confirm-e2e.py   (PWA_ENGINES=chromium to narrow)
 """
@@ -54,6 +59,7 @@ OTHER_RELAY = "host=home.example&relay=https://relay.evil.example"
 EVIL_APPS = "host=home.example&apps=seerr,x@evil.example/%3F"
 BARE = "host=home.example"
 EVIL_STATUS = "host=home.example&status=evil.example"
+HOME_TOK = HOME + "&token=s3cret-home"
 
 failures = []
 
@@ -140,6 +146,19 @@ def run(engine, pw, base):
     seen, cfg, _ = scenario(HOME, EVIL_STATUS, answer=False)
     check(engine, "H status change prompts",
           len(seen) == 1 and not cfg.get("status"), f"dialogs={seen} cfg={cfg}")
+
+    seen, cfg, _ = scenario(HOME_TOK, OTHER_RELAY, answer=True)
+    check(engine, "L relay-only link drops the stored token",
+          cfg.get("relay") == "https://relay.evil.example" and not cfg.get("token"),
+          f"cfg={cfg}")
+    check(engine, "L the prompt says the token changes",
+          len(seen) == 1 and "Jeton" in seen[0], f"dialogs={seen}")
+    seen, cfg, _ = scenario(HOME_TOK, OTHER_RELAY + "&token=new-tok", answer=True)
+    check(engine, "L link with its own token keeps it (control)",
+          cfg.get("token") == "new-tok", f"cfg={cfg}")
+    seen, cfg, _ = scenario(HOME_TOK, BARE, answer=True)
+    check(engine, "L bare same host keeps the stored token (control)",
+          not seen and cfg.get("token") == "s3cret-home", f"dialogs={seen} cfg={cfg}")
 
     # I-K: settings path + cached verdict. Probes are aborted (offline box), so
     # any "online" paint can only come from the cache pre-paint.

@@ -665,6 +665,12 @@ function readUrlParams(){
   if(cleaned)next.mac=cleaned;
   var relay=p.get('relay');if(relay){var cr=cleanRelay(relay);if(validRelay(cr))next.relay=cr;}
   var token=p.get('token');if(token)next.token=token;
+  // 2026-12-09 — the same-host merge above must not carry the stored relay
+  // secret to a NEW relay origin: a forged `?host=<same>&relay=https://evil`
+  // listed only "Relais" in the prompt, then sent X-Token to evil on the next
+  // poll (claude-security F1). A relay change without its own token drops it;
+  // the prompt then also shows "Jeton : modifié".
+  else if(sameHost&&next.relay!==prev.relay)delete next.token;
   var title=p.get('title');if(title)next.title=title;
   var apps=p.get('apps');if(apps)next.apps=apps;
   var status=p.get('status');if(status&&validHost(status))next.status=status;

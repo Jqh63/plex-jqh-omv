@@ -76,7 +76,7 @@ echo "=== SUMMARY $(ts) ==="
 echo "update rc      : $rc_update"
 echo "dist-upgrade rc: $rc_upgrade$([ "$rc_update" -ne 0 ] && echo ' (skipped: update failed)')"
 echo "relay health   : $health"
-echo "reboot required: $reboot (never done here — admin decision)"
+echo "reboot required: $reboot (never done here: ssh wol-relay-deploy reboot)"
 echo "services       : NOT restarted — patched libraries load at the next restart/reboot"
 if [ "$rc_update" -eq 0 ] && [ "$rc_upgrade" -eq 0 ] && [ "$health" = "OK" ]; then
   echo "VERDICT: DONE"; verdict=0

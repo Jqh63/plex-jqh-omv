@@ -259,8 +259,14 @@ The script pipes `app.py` and `Caddyfile` over stdin to the VM-side
 
 ### Individual subcommands
 
+**Reboot after an upgrade** (`upgrade-log` says `reboot required: YES`):
+`status` (note the boot_id) → `reboot` → ~1-2 min later `status` again —
+the boot_id **must differ** and both services read `active` — then `health`.
+A green `health` taken before the shutdown proves nothing.
+
 ```bash
-ssh wol-relay-deploy status         # systemctl is-active wol-relay caddy
+ssh wol-relay-deploy status         # is-active wol-relay caddy + boot_id, up since, reboot required: no|YES
+ssh wol-relay-deploy reboot         # WRITE: reboot in 15 s (detached), refused while `upgrade` runs
 ssh wol-relay-deploy health         # curl http://127.0.0.1:8000/health
 ssh wol-relay-deploy logs-wol-relay        # journalctl tail, last 100 lines (~5 days)
 ssh wol-relay-deploy logs-wol-relay 500    # wider window
@@ -460,7 +466,7 @@ sudo systemctl restart caddy wol-relay
 **5. End-to-end smoke test from the deploying host**
 
 ```bash
-ssh wol-relay-deploy status        # → active active
+ssh wol-relay-deploy status        # → active active + boot_id / up since / reboot required
 ssh wol-relay-deploy health        # → {"status":"ok"}
 bash relay/scripts/deploy.sh       # → DONE
 ```

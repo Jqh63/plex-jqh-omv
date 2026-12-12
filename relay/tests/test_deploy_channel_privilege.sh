@@ -95,6 +95,7 @@ printf '%s\n' "\$*" >> "$tmp/sudo.log"
 EOF
 chmod +x "$tmp/bin/sudo"
 sed -e "s#^STAGING_DIR=.*#STAGING_DIR=\"$tmp/staging\"#" \
+    -e "s#/home/deploy/upgrade-logs#$tmp/upgrade-logs#g" \
     -e "s#/opt/wol-relay/scripts/venv-run.sh lint#$HERE/../scripts/venv-run.sh lint#" "$DISPATCH" > "$tmp/dispatch.sh"
 run() { : > "$tmp/sudo.log"; SSH_ORIGINAL_COMMAND="$1" PATH="$tmp/bin:$PATH" bash "$tmp/dispatch.sh" >"$tmp/out" 2>&1; }
 
@@ -123,6 +124,22 @@ if run apply-locks && grep -qx '/usr/bin/install -m 0644 '"$tmp"'/staging/requir
 else ko "apply-locks: $(cat "$tmp/out" "$tmp/sudo.log")"; fi
 rm -f "$tmp/staging"/*
 if run apply-locks; then ko "apply-locks succeeded with nothing staged"; else ok "apply-locks refuses with nothing staged"; fi
+
+# reboot: refused while upgrade-run.sh holds its lock, pinned argv otherwise.
+mkdir -p "$tmp/upgrade-logs"
+exec 8>"$tmp/upgrade-logs/.lock"; flock -n 8
+if run reboot; then ko "reboot accepted while an upgrade holds the lock"
+elif [ -s "$tmp/sudo.log" ]; then ko "reboot refused but still called sudo: $(cat "$tmp/sudo.log")"
+else ok "reboot refused while an upgrade runs, no sudo"; fi
+exec 8>&-
+if run reboot && [ "$(cat "$tmp/sudo.log")" = "/usr/bin/systemd-run --on-active=15 --unit=relay-reboot /bin/systemctl reboot" ] \
+   && grep -q '^\[reboot\] boot_id before: ' "$tmp/out"; then ok "reboot: exact argv, boot_id shown"
+else ko "reboot: $(cat "$tmp/out" "$tmp/sudo.log")"; fi
+rm -rf "$tmp/upgrade-logs"
+if run reboot && [ -s "$tmp/sudo.log" ]; then ok "reboot allowed when no upgrade ever ran"; else ko "reboot without upgrade-logs: $(cat "$tmp/out")"; fi
+if run status; grep -qE '^boot_id: [0-9a-f-]{36}$' "$tmp/out" && grep -qE '^reboot required: (no|YES)$' "$tmp/out" \
+   && grep -q '^up since: ' "$tmp/out"; then ok "status reports boot_id, up since, reboot required"
+else ko "status: $(cat "$tmp/out")"; fi
 
 for r in push-service push-home-watch-service push-home-watch-timer push-pock-sync-service; do
   rm -f "$tmp/staging"/*

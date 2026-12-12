@@ -12,7 +12,8 @@
 #   ssh wol-relay-deploy apply             # install app.py + Caddyfile, restart wol-relay, reload caddy
 #   ssh wol-relay-deploy push-window       # stdin (1 line HH:MM-HH:MM) → staging
 #   ssh wol-relay-deploy apply-window      # install /opt/wol-relay/window (hot, no restart)
-#   ssh wol-relay-deploy status            # systemctl is-active wol-relay caddy
+#   ssh wol-relay-deploy status            # systemctl is-active wol-relay caddy + boot_id, up since, reboot required
+#   ssh wol-relay-deploy reboot            # WRITE: reboot the VM in 15 s, detached; refused while `upgrade` runs
 #   ssh wol-relay-deploy scripts-manifest  # sha256 of the root-installed scripts (bootstrap done? see scripts-drift.sh)
 #   ssh wol-relay-deploy bootstrap-log     # newest remote bootstrap run + installed commit (read-only;
 #                                          #   the run itself is NOT a route here: see bootstrap-pull.sh)
@@ -240,7 +241,28 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
     echo "[apply] OK — wol-relay restarted, caddy reloaded"
     ;;
   status)
-    /bin/systemctl is-active wol-relay caddy
+    # Read-only, no sudo. boot_id changes at every boot: compare it across a
+    # `reboot` to prove the VM really came back (a green `health` taken before
+    # the shutdown proves nothing). reboot-required is written by apt hooks.
+    rc=0; /bin/systemctl is-active wol-relay caddy || rc=$?
+    echo "boot_id: $(cat /proc/sys/kernel/random/boot_id)"
+    echo "up since: $(uptime -s)"
+    if [ -e /var/run/reboot-required ]; then echo "reboot required: YES"; else echo "reboot required: no"; fi
+    exit "$rc"
+    ;;
+  reboot)
+    # WRITE: reboot the VM. Detached on purpose: a transient timer fires in
+    # 15 s, so this SSH session returns cleanly before the shutdown. Refused
+    # while upgrade-run.sh holds its lock (a reboot inside dpkg breaks the
+    # system). Prove the return: `status` again (boot_id must differ) + `health`.
+    if [ -d /home/deploy/upgrade-logs ] && ! flock -n /home/deploy/upgrade-logs/.lock true 2>/dev/null; then
+      echo "[reboot] REFUSED: an OS upgrade is running — wait for 'state: finished' in upgrade-log" >&2
+      exit 75
+    fi
+    echo "[reboot] boot_id before: $(cat /proc/sys/kernel/random/boot_id)"
+    # Path pinned HERE on purpose: this argv must match sudoers verbatim.
+    sudo /usr/bin/systemd-run --on-active=15 --unit=relay-reboot /bin/systemctl reboot
+    echo "[reboot] scheduled in 15 s. Prove the return: ssh wol-relay-deploy status (boot_id must differ) + health"
     ;;
   scripts-manifest)
     # READ: sha256 of the root-installed scripts. Merging a change to one of
@@ -599,7 +621,7 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
     ;;
   *)
     echo "dispatch.sh: unknown command '${SSH_ORIGINAL_COMMAND:-}'" >&2
-    echo "Expected: push-app, push-caddyfile, apply, push-window, apply-window, status, scripts-manifest, bootstrap-log, health, logs-wol-relay [500|3000], logs-caddy [500|3000], log-footprint, upgrade-watch, upgrade, upgrade-log, port-audit <host>.duckdns.org," >&2
+    echo "Expected: push-app, push-caddyfile, apply, push-window, apply-window, status, reboot, scripts-manifest, bootstrap-log, health, logs-wol-relay [500|3000], logs-caddy [500|3000], log-footprint, upgrade-watch, upgrade, upgrade-log, port-audit <host>.duckdns.org," >&2
     echo "          push-home-watch, apply-home-watch, home-watch-status, logs-home-watch," >&2
     echo "          push-pock-sync-app, apply-pock-sync, pock-sync-status, logs-pock-sync, pock-dump," >&2
     echo "          pat-receive {daily,weekly}, pat-list, pat-dump-latest," >&2

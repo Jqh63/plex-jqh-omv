@@ -40,6 +40,10 @@
 #   ssh wol-relay-deploy apply-home-watch  # install the script + enable home-watch.timer
 #   ssh wol-relay-deploy home-watch-status # timer active + next run (read-only)
 #   ssh wol-relay-deploy logs-home-watch   # journalctl -u home-watch -n 100 (read-only)
+#   ssh wol-relay-deploy push-copronome-watch   # idem for the 24/7 Copronome probe
+#   ssh wol-relay-deploy apply-copronome-watch  # install + enable copronome-watch.timer
+#   ssh wol-relay-deploy copronome-watch-status # timer active + next run + last result (read-only)
+#   ssh wol-relay-deploy logs-copronome-watch   # journalctl -u copronome-watch -n 100 (read-only)
 #
 # pock-sync (per-app JSON blob store, code in the public repo Jqh63/pock
 # under sync/ — deployed by that repo's sync/deploy.sh):
@@ -186,6 +190,10 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
   push-home-watch)
     cat > "$STAGING_DIR/home-watch.sh"
     echo "[push-home-watch] OK ($(wc -c < "$STAGING_DIR/home-watch.sh") bytes)"
+    ;;
+  push-copronome-watch)
+    cat > "$STAGING_DIR/copronome-watch.sh"
+    echo "[push-copronome-watch] OK ($(wc -c < "$STAGING_DIR/copronome-watch.sh") bytes)"
     ;;
   push-window)
     # Scheduled-uptime window, single line on stdin ("HH:MM-HH:MM" or
@@ -449,6 +457,29 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
     journal_banner home-watch
     sudo /usr/bin/journalctl -u home-watch -n 100 --no-pager
     ;;
+  apply-copronome-watch)
+    # 24/7 probe of the Copronome instance: same model as apply-home-watch
+    # (private script via stdin, unit from bootstrap-wol-relay.sh).
+    if [[ ! -s "$STAGING_DIR/copronome-watch.sh" ]]; then
+      echo "[apply-copronome-watch] FAIL — $STAGING_DIR/copronome-watch.sh missing or empty. Run push-copronome-watch first." >&2
+      exit 1
+    fi
+    purge_staged_on_exit copronome-watch.sh
+    sudo /usr/bin/install -o homewatch -g homewatch -m 0755 "$STAGING_DIR/copronome-watch.sh" /opt/home-watch/copronome-watch.sh
+    sudo /bin/systemctl enable --now copronome-watch.timer
+    echo "[apply-copronome-watch] OK — copronome-watch.timer enabled"
+    ;;
+  copronome-watch-status)
+    # Alive at the check level: the last run's result and exit time, not just
+    # "the timer exists" (the state file is homewatch-only, 0750).
+    /bin/systemctl is-active copronome-watch.timer
+    /bin/systemctl list-timers copronome-watch.timer --no-pager
+    /bin/systemctl show copronome-watch.service -p Result -p ExecMainStatus -p ExecMainExitTimestamp --no-pager
+    ;;
+  logs-copronome-watch)
+    journal_banner copronome-watch
+    sudo /usr/bin/journalctl -u copronome-watch -n 100 --no-pager
+    ;;
   push-pock-sync-app)
     cat > "$STAGING_DIR/pock-sync-app.py"
     echo "[push-pock-sync-app] OK ($(wc -c < "$STAGING_DIR/pock-sync-app.py") bytes)"
@@ -623,6 +654,7 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
     echo "dispatch.sh: unknown command '${SSH_ORIGINAL_COMMAND:-}'" >&2
     echo "Expected: push-app, push-caddyfile, apply, push-window, apply-window, status, reboot, scripts-manifest, bootstrap-log, health, logs-wol-relay [500|3000], logs-caddy [500|3000], log-footprint, upgrade-watch, upgrade, upgrade-log, port-audit <host>.duckdns.org," >&2
     echo "          push-home-watch, apply-home-watch, home-watch-status, logs-home-watch," >&2
+    echo "          push-copronome-watch, apply-copronome-watch, copronome-watch-status, logs-copronome-watch," >&2
     echo "          push-pock-sync-app, apply-pock-sync, pock-sync-status, logs-pock-sync, pock-dump," >&2
     echo "          pat-receive {daily,weekly}, pat-list, pat-dump-latest," >&2
     echo "          secrets-receive {daily,weekly}, secrets-list, secrets-dump-latest," >&2

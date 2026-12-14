@@ -1,0 +1,23 @@
+[Unit]
+Description=copronome-watch — external 24/7 probe of the Copronome instance from the relay VM
+Documentation=https://github.com/Jqh63/plex-jqh-omv/blob/main/relay/scripts/bootstrap-wol-relay.sh
+After=network-online.target
+Wants=network-online.target
+
+# Installed by bootstrap-wol-relay.sh only (a unit is root-equivalent). The
+# script is private (it names the probed instance) and pushed from the
+# knowledge-base repo (push-copronome-watch / apply-copronome-watch). Same
+# runtime user and mail egress as home-watch; separate unit because the
+# instance is watched 24/7 while home-watch sleeps outside the home's uptime.
+[Service]
+Type=oneshot
+User=homewatch
+Group=homewatch
+EnvironmentFile=-/etc/home-watch.env
+ExecStart=/opt/home-watch/copronome-watch.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/copronome-watch
+Nice=10

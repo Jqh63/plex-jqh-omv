@@ -48,9 +48,10 @@ ok "" "$(ls "$TMP/staging")" "staging empty after apply"
 OUT="$(d apply 2>&1)"; RC=$?
 ok 1 "$RC" "second apply without a push refuses"
 
-echo "case A' — apply-home-watch and apply-pock-sync empty their staged file too"
+echo "case A' — apply-home-watch, apply-pock-sync and apply-copronome-watch empty their staged file too"
 echo "hw" | d push-home-watch >/dev/null; d apply-home-watch >/dev/null 2>&1; ok 0 "$?" "apply-home-watch exit 0"
 echo "ps" | d push-pock-sync-app >/dev/null; d apply-pock-sync >/dev/null 2>&1; ok 0 "$?" "apply-pock-sync exit 0"
+echo "cw" | d push-copronome-watch >/dev/null; d apply-copronome-watch >/dev/null 2>&1; ok 0 "$?" "apply-copronome-watch exit 0"
 ok "" "$(ls "$TMP/staging")" "staging empty"
 
 echo "case B — caddy refuses the reload: previous Caddyfile put back, loud failure"

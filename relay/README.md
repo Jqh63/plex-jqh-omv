@@ -125,6 +125,7 @@ without flooding. The client-id is charset/length-constrained before logging
 | `Caddyfile` | `/etc/caddy/Caddyfile` | Reverse proxy + automatic HTTPS via Let's Encrypt + CORS handling on 502 |
 | `wol-relay.service` | `/etc/systemd/system/wol-relay.service` | systemd unit for uvicorn, sandboxed (NoNewPrivileges, ProtectSystem=strict). Installed by the bootstrap only |
 | `systemd/home-watch.{service,timer}` | `/etc/systemd/system/` | Units of the external home monitor (script pushed from knowledge-base). Installed by the bootstrap only |
+| `systemd/copronome-watch.{service,timer}` | `/etc/systemd/system/` | Units of the 24/7 external probe of the Copronome instance (script pushed from knowledge-base). Installed by the bootstrap only |
 | `wol-relay.env.example` | (template) | FastAPI env file template. Copy to `/etc/wol-relay.env` (mode `0640 root:wol`), fill in real values |
 | `caddy.env.example` | (template) | Caddy env file template. Copy to `/etc/caddy/wol-relay.env` (mode `0640 root:caddy`), fill in real values |
 | `systemd/caddy.service.d/wol-relay.conf` | `/etc/systemd/system/caddy.service.d/wol-relay.conf` | Drop-in that wires `EnvironmentFile=/etc/caddy/wol-relay.env` into the Caddy unit |
@@ -318,6 +319,20 @@ user, `/opt/home-watch` + `/var/lib/home-watch`, and `msmtp` for mail
 egress. The two secret files (`/etc/msmtprc` with a dedicated Gmail
 app-password, `/etc/home-watch.env`) are posted manually (0600).
 Deploy is driven from the private repo's `deploy-home-watch.sh`.
+
+**`copronome-watch`** rides the same model: a 24/7 probe of the Copronome
+instance (`/sante/`, certificate expiry), private script pushed over stdin,
+same `homewatch` user and msmtp egress, own unit and `/var/lib/copronome-watch`.
+A separate unit because home-watch sleeps outside the home's uptime window.
+
+```bash
+ssh wol-relay-deploy push-copronome-watch    # stage (stdin)
+ssh wol-relay-deploy apply-copronome-watch   # install + enable timer
+ssh wol-relay-deploy copronome-watch-status  # timer + last run result
+ssh wol-relay-deploy logs-copronome-watch    # journalctl -n 100
+```
+
+Deploy is driven from the private repo's `deploy-copronome-watch.sh`.
 
 ### Third service on this channel: `pock-sync`
 

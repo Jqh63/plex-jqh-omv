@@ -51,17 +51,22 @@ Cmnd_Alias WOL_RELAY_LOG_FOOTPRINT = \
   /usr/bin/journalctl --disk-usage, \
   /usr/bin/du -shx /var/log /var/lib/caddy
 
-# home-watch — external homelab monitor (apply-home-watch / logs-home-watch).
+# home-watch — external homelab monitor (apply-home-watch / logs-home-watch),
+# and copronome-watch, its 24/7 sibling probing the Copronome instance (same
+# `homewatch` user, own unit and state dir).
 # Same isolation: exact verbs, literal paths, no wildcards. The units come
 # from bootstrap-wol-relay.sh (relay/systemd/home-watch.*).
 Cmnd_Alias HOME_WATCH_INSTALL = \
-  /usr/bin/install -o homewatch -g homewatch -m 0755 /tmp/wol-relay-staging/home-watch.sh /opt/home-watch/home-watch.sh
+  /usr/bin/install -o homewatch -g homewatch -m 0755 /tmp/wol-relay-staging/home-watch.sh /opt/home-watch/home-watch.sh, \
+  /usr/bin/install -o homewatch -g homewatch -m 0755 /tmp/wol-relay-staging/copronome-watch.sh /opt/home-watch/copronome-watch.sh
 
 Cmnd_Alias HOME_WATCH_SYSTEMCTL = \
-  /bin/systemctl enable --now home-watch.timer
+  /bin/systemctl enable --now home-watch.timer, \
+  /bin/systemctl enable --now copronome-watch.timer
 
 Cmnd_Alias HOME_WATCH_LOGS = \
-  /usr/bin/journalctl -u home-watch -n 100 --no-pager
+  /usr/bin/journalctl -u home-watch -n 100 --no-pager, \
+  /usr/bin/journalctl -u copronome-watch -n 100 --no-pager
 
 # pock-sync — per-app JSON blob store (apply-pock-sync / logs-pock-sync /
 # pock-dump). Same isolation: exact verbs, literal paths, no wildcards. The

@@ -45,7 +45,7 @@
 #   - dispatch.sh
 #   - sudoers.deploy
 #   - ../systemd/caddy.service.d/wol-relay.conf  (Caddy drop-in)
-#   - ../wol-relay.service, ../systemd/home-watch.{service,timer}  (units)
+#   - ../wol-relay.service, ../systemd/{home,copronome}-watch.{service,timer}  (units)
 #   - ../caddy.env.example                       (Caddy vars template)
 #   - ../wol-relay.env.example                   (FastAPI vars template)
 #
@@ -183,7 +183,8 @@ RELAY_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 DISPATCH_SRC="$SCRIPT_DIR/dispatch.sh"
 SUDOERS_SRC="$SCRIPT_DIR/sudoers.deploy"
 CADDY_DROPIN_SRC="$RELAY_DIR/systemd/caddy.service.d/wol-relay.conf"
-UNIT_SRCS=("$RELAY_DIR/wol-relay.service" "$RELAY_DIR/systemd/home-watch.service" "$RELAY_DIR/systemd/home-watch.timer")
+UNIT_SRCS=("$RELAY_DIR/wol-relay.service" "$RELAY_DIR/systemd/home-watch.service" "$RELAY_DIR/systemd/home-watch.timer"
+           "$RELAY_DIR/systemd/copronome-watch.service" "$RELAY_DIR/systemd/copronome-watch.timer")
 CADDY_ENV_SRC="$RELAY_DIR/caddy.env.example"
 WOL_ENV_SRC="$RELAY_DIR/wol-relay.env.example"
 
@@ -531,12 +532,15 @@ else
 fi
 install -d -m 0755 -o homewatch -g homewatch /opt/home-watch
 install -d -m 0750 -o homewatch -g homewatch /var/lib/home-watch
-echo "[bootstrap] /opt/home-watch + /var/lib/home-watch ready"
+# copronome-watch (24/7 Copronome probe) runs as homewatch too, own state dir.
+install -d -m 0750 -o homewatch -g homewatch /var/lib/copronome-watch
+echo "[bootstrap] /opt/home-watch + /var/lib/{home,copronome}-watch ready"
 # Dependencies: dig (targeted public-resolver queries, bypasses /etc/hosts) +
 # msmtp (mail egress). curl is already present on the VM (used by wol-relay).
 HW_PKGS=""
 command -v dig   &>/dev/null || HW_PKGS="$HW_PKGS bind9-dnsutils"
 command -v msmtp &>/dev/null || HW_PKGS="$HW_PKGS msmtp msmtp-mta"
+command -v openssl &>/dev/null || HW_PKGS="$HW_PKGS openssl"   # copronome-watch cert check
 if [[ -n "$HW_PKGS" ]]; then
   echo "[bootstrap] installing home-watch deps:$HW_PKGS ..."
   DEBIAN_FRONTEND=noninteractive apt-get install -y $HW_PKGS \

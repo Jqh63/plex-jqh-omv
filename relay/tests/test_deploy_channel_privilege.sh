@@ -34,13 +34,14 @@ ALLOWED_DEST='
 /opt/wol-relay/window
 /etc/caddy/Caddyfile
 /opt/home-watch/home-watch.sh
+/opt/home-watch/copronome-watch.sh
 /opt/pock-sync/app.py
 /opt/wol-relay/locks/requirements-wol-relay.lock
 /opt/wol-relay/locks/requirements-pock-sync.lock
 '
 # app.py/window: read by uvicorn as `wol`. Caddyfile: interpreted by caddy
-# running as `caddy` (no exec directive in the stock build). home-watch.sh: run
-# as `homewatch` (unit User=). pock-sync app.py: run as `pock`. Locks: read
+# running as `caddy` (no exec directive in the stock build). home-watch.sh and
+# copronome-watch.sh: run as `homewatch` (unit User=). pock-sync app.py: run as `pock`. Locks: read
 # by venv-run.sh as root, but only after its grammar check (pins + sha256, no
 # pip option) and only fed to pip running as `wol`/`pock` (test_venv_run.sh).
 
@@ -107,6 +108,12 @@ if grep -qE 'systemd/system|daemon-reload' "$tmp/sudo.log"; then ko "apply touch
 rm -f "$tmp/staging"/*; echo 'echo hi' > "$tmp/staging/home-watch.sh"
 if run apply-home-watch; then ok "apply-home-watch succeeds with the script only"; else ko "apply-home-watch refused: $(cat "$tmp/out")"; fi
 if grep -qE 'systemd/system|daemon-reload' "$tmp/sudo.log"; then ko "apply-home-watch touched units"; else ok "apply-home-watch never touches /etc/systemd"; fi
+
+rm -f "$tmp/staging"/*; echo 'echo hi' > "$tmp/staging/copronome-watch.sh"
+if run apply-copronome-watch; then ok "apply-copronome-watch succeeds with the script only"; else ko "apply-copronome-watch refused: $(cat "$tmp/out")"; fi
+if grep -qE 'systemd/system|daemon-reload' "$tmp/sudo.log"; then ko "apply-copronome-watch touched units"; else ok "apply-copronome-watch never touches /etc/systemd"; fi
+rm -f "$tmp/staging"/*
+if run apply-copronome-watch; then ko "apply-copronome-watch succeeded with nothing staged"; else ok "apply-copronome-watch refuses with nothing staged"; fi
 
 rm -f "$tmp/staging"/*; echo 'x=1' > "$tmp/staging/pock-sync-app.py"
 if run apply-pock-sync; then ok "apply-pock-sync succeeds with app.py only"; else ko "apply-pock-sync refused: $(cat "$tmp/out")"; fi

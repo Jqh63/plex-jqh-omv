@@ -445,7 +445,7 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
       exit 1
     fi
     purge_staged_on_exit home-watch.sh
-    sudo /usr/bin/install -o homewatch -g homewatch -m 0755 "$STAGING_DIR/home-watch.sh" /opt/home-watch/home-watch.sh
+    sudo /usr/bin/install -T -o homewatch -g homewatch -m 0755 "$STAGING_DIR/home-watch.sh" /opt/home-watch/home-watch.sh
     sudo /bin/systemctl enable --now home-watch.timer
     echo "[apply-home-watch] OK — home-watch.timer enabled"
     ;;
@@ -465,7 +465,7 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
       exit 1
     fi
     purge_staged_on_exit copronome-watch.sh
-    sudo /usr/bin/install -o homewatch -g homewatch -m 0755 "$STAGING_DIR/copronome-watch.sh" /opt/home-watch/copronome-watch.sh
+    sudo /usr/bin/install -T -o homewatch -g homewatch -m 0755 "$STAGING_DIR/copronome-watch.sh" /opt/home-watch/copronome-watch.sh
     sudo /bin/systemctl enable --now copronome-watch.timer
     echo "[apply-copronome-watch] OK — copronome-watch.timer enabled"
     ;;

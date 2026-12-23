@@ -315,7 +315,7 @@ ssh wol-relay-deploy logs-home-watch                    # journalctl -n 100
 ```
 
 Prereqs (provisioned by `bootstrap-wol-relay.sh` step 9): `homewatch`
-user, `/opt/home-watch` + `/var/lib/home-watch`, and `msmtp` for mail
+user, `/opt/home-watch` (root-owned) + `/var/lib/home-watch`, and `msmtp` for mail
 egress. The two secret files (`/etc/msmtprc` with a dedicated Gmail
 app-password, `/etc/home-watch.env`) are posted manually (0600).
 Deploy is driven from the private repo's `deploy-home-watch.sh`.

@@ -56,9 +56,11 @@ Cmnd_Alias WOL_RELAY_LOG_FOOTPRINT = \
 # `homewatch` user, own unit and state dir).
 # Same isolation: exact verbs, literal paths, no wildcards. The units come
 # from bootstrap-wol-relay.sh (relay/systemd/home-watch.*).
+# -T: the destination is always the file itself, never a directory to fill.
+# Same argv in dispatch.sh, word for word, or sudo refuses it.
 Cmnd_Alias HOME_WATCH_INSTALL = \
-  /usr/bin/install -o homewatch -g homewatch -m 0755 /tmp/wol-relay-staging/home-watch.sh /opt/home-watch/home-watch.sh, \
-  /usr/bin/install -o homewatch -g homewatch -m 0755 /tmp/wol-relay-staging/copronome-watch.sh /opt/home-watch/copronome-watch.sh
+  /usr/bin/install -T -o homewatch -g homewatch -m 0755 /tmp/wol-relay-staging/home-watch.sh /opt/home-watch/home-watch.sh, \
+  /usr/bin/install -T -o homewatch -g homewatch -m 0755 /tmp/wol-relay-staging/copronome-watch.sh /opt/home-watch/copronome-watch.sh
 
 Cmnd_Alias HOME_WATCH_SYSTEMCTL = \
   /bin/systemctl enable --now home-watch.timer, \

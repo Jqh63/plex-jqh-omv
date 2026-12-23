@@ -18,5 +18,6 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+RestrictSUIDSGID=yes
 ReadWritePaths=/var/lib/home-watch
 Nice=10

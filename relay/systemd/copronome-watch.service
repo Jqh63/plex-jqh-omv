@@ -19,5 +19,6 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+RestrictSUIDSGID=yes
 ReadWritePaths=/var/lib/copronome-watch
 Nice=10

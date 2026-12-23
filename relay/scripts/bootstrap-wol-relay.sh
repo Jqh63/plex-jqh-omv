@@ -530,11 +530,14 @@ if ! id -u homewatch &>/dev/null; then
 else
   echo "[bootstrap] user 'homewatch' already present (skip)"
 fi
-install -d -m 0755 -o homewatch -g homewatch /opt/home-watch
+# Root's, like /opt/wol-relay: root installs into it, homewatch only reads and
+# runs the scripts. A rerun also hands over a directory created before
+# 2026-12-23. What the probes write goes to their state dirs below.
+install -d -m 0755 -o root -g root /opt/home-watch
 install -d -m 0750 -o homewatch -g homewatch /var/lib/home-watch
 # copronome-watch (24/7 Copronome probe) runs as homewatch too, own state dir.
 install -d -m 0750 -o homewatch -g homewatch /var/lib/copronome-watch
-echo "[bootstrap] /opt/home-watch + /var/lib/{home,copronome}-watch ready"
+echo "[bootstrap] /opt/home-watch ($(stat -c '%U:%G %a' /opt/home-watch)) + /var/lib/{home,copronome}-watch ready"
 # Dependencies: dig (targeted public-resolver queries, bypasses /etc/hosts) +
 # msmtp (mail egress). curl is already present on the VM (used by wol-relay).
 HW_PKGS=""

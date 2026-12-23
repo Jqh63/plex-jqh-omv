@@ -17,6 +17,8 @@
 #    push-*-service routes drain stdin and stage nothing.
 # D. /opt/wol-relay, parent of the root-executed scripts/, is root's (scan
 #    F1/F2, 2026-12-07): owned by `wol`, it let wol swap scripts/ for its own.
+# E. /opt/home-watch, which root installs into, is root's; both installs there
+#    name the file itself (-T); both watch units set RestrictSUIDSGID.
 #
 # Usage: bash relay/tests/test_deploy_channel_privilege.sh
 set -uo pipefail
@@ -183,6 +185,27 @@ if [ -n "$(parent_violations "$tmp/boot-old")" ]; then ok "control: pre-fix boot
 if grep -qE 'chown -R wol(:wol)? /opt/wol-relay[[:space:]]*$' "$README"; then
   ko "README still hands the whole /opt/wol-relay to wol"
 else ok "README keeps /opt/wol-relay root's"; fi
+
+echo "E. /opt/home-watch is root's, watch units hardened"
+# Echoes why a bootstrap / sudoers pair is not compliant (empty = ok).
+watch_dir_violations() { # <bootstrap> <sudoers>
+  awk '/^[[:space:]]*(install|chown|chmod) / && $NF == "/opt/home-watch" {
+         n++; if ($0 !~ /^install -d -m 0755 -o root -g root \/opt\/home-watch$/) print "bootstrap: " $0 }
+       END { if (!n) print "bootstrap: /opt/home-watch never created" }' "$1"
+  awk '/^[[:space:]]*\/usr\/bin\/install .* \/opt\/home-watch\// {
+         n++; if ($0 !~ /\/install -T /) print "sudoers: no -T: " $0 }
+       END { if (n != 2) print "sudoers: expected 2 installs, saw " n + 0 }' "$2"
+}
+v="$(watch_dir_violations "$BOOT" "$SUDOERS")"
+if [ -z "$v" ]; then ok "/opt/home-watch root-owned, 2 installs with -T"; else ko "$v"; fi
+# Control: the previous form must be flagged on all three lines.
+sed 's#-o root -g root /opt/home-watch$#-o homewatch -g homewatch /opt/home-watch#' "$BOOT" > "$tmp/boot-old"
+sed 's#/install -T #/install #' "$SUDOERS" > "$tmp/sudoers-old"
+n="$(watch_dir_violations "$tmp/boot-old" "$tmp/sudoers-old" | wc -l)"
+if [ "$n" -eq 3 ]; then ok "control: previous form flagged (3/3)"; else ko "control: expected 3 violations, got $n"; fi
+for u in home-watch copronome-watch; do
+  if grep -qx 'RestrictSUIDSGID=yes' "$HERE/../systemd/$u.service"; then ok "$u.service: RestrictSUIDSGID"; else ko "$u.service: RestrictSUIDSGID missing"; fi
+done
 
 echo "== $pass ok, $fail fail"
 [ "$fail" -eq 0 ]

@@ -174,6 +174,18 @@ with sync_playwright() as p:
     s.close()
 
     s = Site(b)
+    s.hold = "icon-512-v4.png"
+    fresh = b.new_context()
+    fresh.add_init_script(FAKE_RELAY)
+    pg = fresh.new_page()
+    pg.goto(s.url + CONFIGURED)
+    pg.wait_for_timeout(800)
+    s.release.set()
+    check("9 first visit on a slow network: the version ends up shown", updated(pg), pg.text_content("#footerVersion"))
+    fresh.close()
+    s.close()
+
+    s = Site(b)
     s.fail = "debug.js"
     pg = s.open()
     check("8 one file fails: the update still goes through", updated(pg), footer(pg))

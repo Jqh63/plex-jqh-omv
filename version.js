@@ -46,6 +46,16 @@
   }
   g.pickCacheLabel=pick;
 
+  // 2026-12-24 — cache names of the version running IN THIS PAGE, read once at
+  // load. Read later they would include the next version, installed but not
+  // loaded yet (✓ while the old code still runs). First visit or evicted
+  // cache: live read.
+  var bootNames=g.caches&&g.navigator&&navigator.serviceWorker&&navigator.serviceWorker.controller
+    ?caches.keys().catch(function(){return [];}):Promise.resolve([]);
+  function runningNames(){
+    return bootNames.then(function(names){return pick(names)?names:caches.keys();});
+  }
+
   // Hand the label to a painter, now AND once the service worker is ready.
   // The second call is not belt-and-braces: on a FIRST visit the SW has not
   // finished installing when this runs, so no cache of ours exists yet and the
@@ -55,7 +65,7 @@
   g.withCacheLabel=function(paint){
     if(!g.caches)return;
     var emit=function(){
-      caches.keys().then(function(names){
+      runningNames().then(function(names){
         var label=pick(names);
         if(label)paint(label);
       }).catch(function(){});
@@ -100,7 +110,7 @@
 
   function currentName(){
     if(!g.caches)return Promise.resolve(null);
-    return caches.keys().then(function(names){
+    return runningNames().then(function(names){
       var best=null,bestKey=null;
       names.forEach(function(n){
         var c=ours(n)&&parse(n);

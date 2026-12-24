@@ -2,26 +2,37 @@
 // jour>. La generation ne bouge que sur une refonte de fond adossee a un ADR ;
 // la date bouge a chaque deploiement. Parse par version.js, affiche en pied de
 // page. Convention detaillee : CLAUDE.md § Versioning and propagation.
-var CACHE = 'plex-jqh-omv-v8-2026-12-09a';
+var CACHE = 'plex-jqh-omv-v8-2026-12-24a';
 var FILES = ['./', './app.js', './version.js', './preconnect.js', './install-hint.js', './fallback.html', './fallback.js', './debug.html', './debug.js', './manifest.json', './icon-192-v4.png', './icon-512-v4.png', './icon-maskable-v3.png', './icon-monochrome-v3.png'];
 
 // Two non-obvious requirements stacked here:
 // 1. addAll is all-or-nothing — a single 404/timeout/network blip kills
-//    the whole precache. Use individual add() + per-file catch so a slow
+//    the whole precache. Fetch individually + per-file catch so a slow
 //    asset can't lock the user out of the new version.
-// 2. By default c.add(url) goes through the browser HTTP cache, which
+// 2. By default a plain fetch goes through the browser HTTP cache, which
 //    can serve a stale older copy of the asset and silently precache it
 //    into our brand-new CACHE — defeating the whole point of the bump.
 //    Wrap each URL in Request(..., { cache: 'reload' }) to force a fresh
 //    network read for every precached asset.
-function precache(c) {
+//
+// 2026-12-24 — the cache is created only once every fetch has settled. Its name
+// is what version.js shows: created first, it announced the next version (with
+// a ✓) while the old one was still running. Still tolerant per file (1.).
+function precache() {
   return Promise.all(FILES.map(function(f){
-    return c.add(new Request(f, { cache: 'reload' })).catch(function(){});
-  }));
+    return fetch(new Request(f, { cache: 'reload' }))
+      .then(function(r){ return r.ok ? r : null; }, function(){ return null; });
+  })).then(function(resps){
+    return caches.open(CACHE).then(function(c){
+      return Promise.all(resps.map(function(r, i){
+        return r && c.put(FILES[i], r).catch(function(){});
+      }));
+    });
+  });
 }
 
 self.addEventListener('install', function(e) {
-  e.waitUntil(caches.open(CACHE).then(precache));
+  e.waitUntil(precache());
   self.skipWaiting();
 });
 
@@ -39,7 +50,7 @@ self.addEventListener('activate', function(e) {
       // an eviction during the SW's lifetime still waits for the next bump.
       return caches.open(CACHE).then(function(c) {
         return c.keys().then(function(keys) {
-          return keys.length ? null : precache(c);
+          return keys.length ? null : precache();
         });
       });
     }).then(function() {

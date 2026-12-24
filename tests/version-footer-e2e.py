@@ -183,7 +183,9 @@ def main():
             # The SW must activate and precache before a cache name exists.
             try:
                 page.wait_for_function(
-                    "() => { const el = document.getElementById('footerVersion');"
+                    # .v-label, not the whole footer: its hidden marks (✓ ⟳ ✦) made
+                    # the text differ from '—' at once, so this never waited.
+                    "() => { const el = document.querySelector('#footerVersion .v-label');"
                     " return el && el.textContent.trim() !== '—'; }", timeout=20000)
             except Exception:  # noqa: BLE001
                 pass

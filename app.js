@@ -2068,6 +2068,7 @@ function clearWolPoll(){
 // One POST to the relay — the relay runs the retry campaign server-side
 // (v8.47). Strict 401/403/network handling so a misconfigured token
 // surfaces immediately instead of waiting for the 5-min timeout.
+var wolPosting=false; // true while the wake POST is in transit (reloadWhenIdle)
 function postWol(){
   // v8.77 — deliberately does NOT warm lastRelayAnswerAt (see probeBudgetMs),
   // and carries no AbortController of its own: a wake is a user-initiated
@@ -2075,12 +2076,14 @@ function postWol(){
   // cold budget (IRL 2026-08-21: this POST took 7 s to reach the relay and is
   // the only reason the wake happened at all). Leaving the next /status COLD is
   // the conservative side of the trade — worst case it waits 15 s instead of 8.
+  wolPosting=true;
   fetch(config.relay+'/wol',{
     method:'POST',
     cache:'no-store',
     headers:{'Content-Type':'application/json','X-Token':config.token,'X-Client-Id':CLIENT_ID},
     body:JSON.stringify({mac:macToColon(config.mac)})
   }).then(function(r){
+    wolPosting=false;
     if(r.ok)return;
     wolSent=false;wolStartTime=0;stopCountdown();clearWolPoll();releaseWakeLock();
     if(navigator.vibrate)navigator.vibrate(300);
@@ -2103,6 +2106,7 @@ function postWol(){
     showToast('⚠ '+msg,true,TOAST_LONG_MS);
     setOffline();
   }).catch(function(){
+    wolPosting=false;
     wolSent=false;wolStartTime=0;stopCountdown();clearWolPoll();releaseWakeLock();
     // 2026-11-07 — a POST that died in transit is NOT a failed wake: nothing
     // reached the home, so nothing was learned about it, and the most frequent
@@ -2295,6 +2299,18 @@ function sendWol(){
   },WOL_POLL_MS);
 }
 
+// 2026-12-24 — an update used to reload at once, whatever was going on: the
+// settings being typed were lost, and a wake POST still in transit (7 s seen on
+// a cold radio) could be cancelled. Wait for those two, then reload; once the
+// relay has the wake, the reloaded page adopts it through `waking`.
+function reloadWhenIdle(){
+  if(wolPosting||pendingSwitch||document.getElementById('settingsScreen').style.display!=='none'){
+    setTimeout(reloadWhenIdle,500);
+    return;
+  }
+  window.location.reload();
+}
+
 if('serviceWorker' in navigator){
   // Robust update detection — stack multiple triggers because no single one
   // is reliable on Android PWA standalone (focus often doesn't fire on
@@ -2325,7 +2341,7 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('controllerchange',function(){
     if(refreshing||!hadController)return;
     refreshing=true;
-    window.location.reload();
+    reloadWhenIdle();
   });
 }
 

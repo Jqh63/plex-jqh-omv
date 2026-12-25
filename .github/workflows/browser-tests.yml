@@ -5,10 +5,14 @@ name: Browser tests
 #
 # Reports, does not block: branch protection is not available on this plan.
 
+# No suite in tests/ reads relay/ (it has its own workflow) or any .md.
+# Keep this an ignore list: a new path must run the suites by default.
 on:
   pull_request:
+    paths-ignore: ['relay/**', '**.md']
   push:
     branches: [main]
+    paths-ignore: ['relay/**', '**.md']
 
 permissions:
   contents: read

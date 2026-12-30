@@ -24,6 +24,8 @@ if V == "skiplate":  # skipWaiting only once the install has succeeded
 if V == "oneupdate":  # register() already checks: no second concurrent job
     patch("app.js", ".then(function(reg){\n    if(reg&&reg.update)reg.update();\n  }).catch(function(){});\n  // 1.",
           ".catch(function(){});\n  // 1.")
+if V == "late":  # the exact app.js of the fix
+    shutil.copy(os.path.join(here, "zz-late-app.js"), os.path.join(REPO, "app.js"))
 if V == "retry":  # a refused essential file is asked again, 2 s apart, before giving up
     patch("sw.js", "return Promise.all(FILES.map(fetchFile))", """var again = function(f, left){
     return fetchFile(f).catch(function(e){

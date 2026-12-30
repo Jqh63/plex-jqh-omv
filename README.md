@@ -299,3 +299,7 @@ $mac=[byte[]]-split('AABBCCDDEEFF' -replace '..','0x$0 ');$u=New-Object Net.Sock
 ## License
 
 MIT
+
+Bundled fonts: [DM Sans](https://github.com/googlefonts/dm-fonts) and
+[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the
+[SIL Open Font License 1.1](https://openfontlicense.org).

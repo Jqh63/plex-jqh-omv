@@ -11,7 +11,7 @@
      a script-src bypass, which CSP elsewhere closes. debug.html and
      fallback.html use connect-src 'self' because they don't fetch
      anything off-origin. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-src 'none'; connect-src https:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src 'none'; connect-src https:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -31,9 +31,12 @@
      In <head> (2026-10-06): at the end of <body> it only ran once the
      parser reached app.js, so the handshake no longer overlapped anything. -->
 <script src="preconnect.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
+/* 2026-12-30 - fonts are served by us, never by Google: a stylesheet request
+   that hangs keeps the page white and app.js from ever starting (S24, cold
+   radio). Pinned by tests/blank-start-e2e.py. SIL OFL 1.1. */
+@font-face{font-family:'DM Sans';font-weight:400 700;font-display:swap;src:url(dm-sans-latin-v17.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'JetBrains Mono';font-weight:400 500;font-display:swap;src:url(jetbrains-mono-latin-v24.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
   :root {
     --bg:#0c0e14; --surface:#161a25; --surface-hover:#1c2130;
     --border:#252a3a; --text:#e4e6ef; --text-dim:#8388a5;
@@ -238,7 +241,8 @@
   .link-text{line-height:1.3}
   .link-sub{font-size:11px;color:var(--text-dim);font-family:'JetBrains Mono',monospace}
 
-  .toast{position:fixed;bottom:max(24px,env(safe-area-inset-bottom,24px));left:50%;transform:translateX(-50%) translateY(80px);background:var(--surface);border:1px solid var(--green);border-radius:12px;padding:12px 20px;font-size:13px;color:var(--green);box-shadow:0 8px 32px rgba(0,0,0,.5);opacity:0;transition:all .4s cubic-bezier(.16,1,.3,1);z-index:10;pointer-events:none;max-width:min(340px,calc(100vw - 32px));text-align:center;line-height:1.35}
+  /* width: with left:50% alone, a toast only ever got half the screen. */
+  .toast{position:fixed;bottom:max(24px,env(safe-area-inset-bottom,24px));left:50%;width:max-content;transform:translateX(-50%) translateY(80px);background:var(--surface);border:1px solid var(--green);border-radius:12px;padding:12px 20px;font-size:13px;color:var(--green);box-shadow:0 8px 32px rgba(0,0,0,.5);opacity:0;transition:all .4s cubic-bezier(.16,1,.3,1);z-index:10;pointer-events:none;max-width:min(340px,calc(100vw - 32px));text-align:center;line-height:1.35}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .toast.warn{border-color:var(--orange);color:var(--orange)}
   .footer{font-size:10px;color:var(--text-dim);font-family:'JetBrains Mono',monospace}

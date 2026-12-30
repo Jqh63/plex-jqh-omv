@@ -1032,7 +1032,9 @@ async def status(request: Request, x_token: str | None = Header(None)):
         # exactly as it did on 401.
         if status_auth_limited(ip):
             raise HTTPException(status_code=429, detail="too many rejected attempts")
-        logger.warning("status ip=%s status=401 reason=bad_token", ip)
+        logger.warning("status ip=%s device=%s cid=%s status=401 reason=bad_token", ip,
+                       device_class(request.headers.get("user-agent")),
+                       clean_cid(request.headers.get("x-client-id")))
         raise HTTPException(status_code=401, detail="bad token")
     if not STATUS_TARGET_URL:
         # Config-missing → degraded mode, surface as 503. Since v8.65 the PWA
@@ -1320,7 +1322,9 @@ def wol(req: WolReq, request: Request, x_token: str = Header(...)):
     # token (a regular `!=` short-circuits on the first byte mismatch
     # and leaks length / prefix information through response timing).
     if not token_ok(x_token, SHARED_TOKEN):
-        logger.warning("wol ip=%s status=401 reason=bad_token", ip)
+        logger.warning("wol ip=%s device=%s cid=%s status=401 reason=bad_token", ip,
+                       device_class(request.headers.get("user-agent")),
+                       clean_cid(request.headers.get("x-client-id")))
         raise HTTPException(status_code=401, detail="bad token")
     if req.mac.lower() != ALLOWED_MAC:
         logger.warning("wol ip=%s status=403 reason=mac_not_allowed", ip)

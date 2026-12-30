@@ -109,3 +109,20 @@ def test_wol_429_flood_logs_once_per_window(client, caplog):
     assert codes[n:] == [429] * 20
     lines = [r.getMessage() for r in caplog.records if "status=429" in r.getMessage()]
     assert len(lines) == 1, lines
+
+
+def test_a_rejected_call_names_the_device(client, caplog):
+    # 22 rejected lines in 5 months with an IP only: nothing told a family phone
+    # on a stale token from a script (2026-12-30). Sanitised like every other
+    # logged client id.
+    hdr = {"X-Token": "wrong-token", "X-Client-Id": "abc-123\x0b status=200",
+           "User-Agent": "Mozilla/5.0 (Linux; Android 16)"}
+    with caplog.at_level(logging.WARNING, logger=relay.logger.name):
+        client.get("/status", headers=hdr)
+        client.post("/wol", json={"mac": "AA:BB:CC:DD:EE:FF"}, headers=hdr)
+        client.get("/status", headers={"X-Token": "wrong-token"})
+    lines = [r.getMessage() for r in caplog.records if "reason=bad_token" in r.getMessage()]
+    assert len(lines) == 3, lines
+    for line in lines[:2]:
+        assert line.endswith("device=android cid=abc-123status200 status=401 reason=bad_token"), line
+    assert "cid=- " in lines[2], lines[2]

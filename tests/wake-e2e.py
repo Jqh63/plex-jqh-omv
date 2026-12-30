@@ -787,6 +787,9 @@ def _switchable_handler(state, counters):
         host, path = parsed.netloc, parsed.path
         if host == RELAY_HOST and path == "/wol":
             counters["wol"] += 1
+            if state["wol"] == "hang":
+                state.setdefault("held", []).append(route)  # never answered
+                return
             if state["wol"] == "abort":
                 route.abort()
                 return
@@ -958,6 +961,70 @@ def scenario_relay_failure_signal_expiry_is_followed(p):
     return ok
 
 
+def _drop_held(state):
+    """Settle unanswered routes, or closing the browser prints a wall of traces."""
+    for route in state.pop("held", []):
+        try:
+            route.abort()
+        except Exception:  # noqa: BLE001 — the page already gave up on it
+            pass
+
+
+def scenario_hung_wake_post_gives_up(p):
+    """A POST that neither answers nor fails left the 5 min countdown running on
+    a wake that had never left the phone. It now gives up after 30 s and says so.
+
+    Controls: a relay that does report the wake keeps the countdown (only the
+    answer is late), and the late failure of an abandoned attempt must not kill
+    the attempt that replaced it."""
+    _reset_clock_skew()
+    print("\n## hung-wake-post-gives-up (2026-12-30)")
+    ok = True
+    runs = []
+    for status in ("down", "waking:1"):  # side by side: one 32 s wait, not two
+        state = {"wol": "hang", "status": "down"}
+        b, ctx, page = _open(p, state, {"relay": 0, "home": 0, "wol": 0})
+        state["status"] = status
+        page.click("#powerBtn")
+        runs.append((status, state, b, page, time.monotonic()))
+    for t_s, status, state, b, page, t0 in [(20, *r) for r in runs] + [(32.5, *r) for r in runs]:
+        page.wait_for_timeout(max(0, t_s - (time.monotonic() - t0)) * 1000)
+        s, t = card(page), _toast(page)
+        if t_s == 20:
+            ok &= check(f"{status}: +20 s, a slow relay still has its chance", is_counting_down(s), s["power"])
+            continue
+        print(f"  {status}, +32 s → {s['label']!r} power={s['power']!r} toast={t!r}")
+        if status == "down":
+            ok &= check("no countdown left on a wake that never left",
+                        not is_counting_down(s) and s["label"] == "Éteint", s["label"])
+            ok &= check("the toast says so, button armed",
+                        "Pas transmis" in t and "Allumer" in s["power"], t)
+        else:
+            ok &= check("control: the relay reports the wake → countdown kept, no false alarm",
+                        is_counting_down(s) and "Pas transmis" not in t, t)
+        _drop_held(state)
+        b.close()
+
+    counters = {"relay": 0, "home": 0, "wol": 0}
+    state = {"wol": "hang", "status": "down"}
+    b, ctx, page = _open(p, state, counters)
+    page.click("#powerBtn")
+    page.wait_for_timeout(1000)
+    # What the 5 min timeout does to the first attempt.
+    page.evaluate("() => { wolSent=false; wolStartTime=0; clearWolPoll(); stopCountdown(); setOffline(); }")
+    state["wol"] = 200
+    page.click("#powerBtn")
+    page.wait_for_timeout(500)
+    state["held"][0].abort()
+    page.wait_for_timeout(1500)
+    s = card(page)
+    ok &= check("the late failure of the first attempt leaves the second alone",
+                counters["wol"] == 2 and is_counting_down(s) and "Pas transmis" not in _toast(page),
+                f"wol={counters['wol']} label={s['label']!r} toast={_toast(page)!r}")
+    b.close()
+    return ok
+
+
 def main():
     print("=" * 72)
     print(f"WAKE-path E2E (v8.31 + v8.32) — engine={ENGINE} base={PWA_BASE}")
@@ -981,6 +1048,7 @@ def main():
         ok &= scenario_radio_back_relay_silent_rearms_the_button(p)
         ok &= scenario_unsent_wake_does_not_blame_the_admin(p)
         ok &= scenario_relay_failure_signal_expiry_is_followed(p)
+        ok &= scenario_hung_wake_post_gives_up(p)
 
     print("\n" + "=" * 72)
     print("ALL PASS" if ok else "FAILURES — see above")

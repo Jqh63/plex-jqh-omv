@@ -15,6 +15,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -55,6 +56,7 @@ class Site:
         self.fail = self.hold = None
         self.mute = None  # an Event: requests are accepted, unanswered until it is set
         self.release = threading.Event()
+        self.hits = []  # (seconds, file, muted): what a failed case is explained with
         self.dir = tempfile.mkdtemp()
         for f in os.listdir(REPO):
             if os.path.isfile(os.path.join(REPO, f)):
@@ -72,6 +74,7 @@ class Site:
 
             def do_GET(self):
                 f = self.path.split("?")[0].split("/")[-1]
+                site.hits.append((round(time.monotonic(), 1), f or "./", bool(site.mute)))
                 # Second-grained dates: OLD and NEW written back to back gave 304.
                 del self.headers["If-Modified-Since"]
                 if site.mute:
@@ -159,6 +162,17 @@ def starts_offline(s):
         pg.close()
 
 
+def why_not_updated(s, pg, before, t0):
+    state = """() => navigator.serviceWorker.getRegistration().then(r => caches.keys().then(k => ({
+        installing: r && r.installing && r.installing.state, waiting: !!(r && r.waiting),
+        active: r && r.active && r.active.state, caches: k, mark: window.__mark || null,
+        footer: document.getElementById('footerVersion').textContent})))"""
+    out = {"state": pg.evaluate(state), "hits": [(round(h[0] - t0, 1), h[1]) for h in s.hits[before:]]}
+    pg.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    out["after a return to the app"] = updated(pg)
+    return out
+
+
 def incomplete_update_cases(b, engine):
     for n, bad, how in (("10", "app.js", "fail"), ("11", "", "fail"), ("12", "preconnect.js", "hold")):
         s = Site(b, precache_ms=1500)
@@ -173,7 +187,10 @@ def incomplete_update_cases(b, engine):
         check(f"{n} [{engine}] {what}: the app still starts on a silent network", starts_offline(s), "blocked")
         if n == "10":
             s.fail = None
-            check(f"{n} [{engine}] file back: the next opening updates", updated(s.open()), "still old")
+            before, t0 = len(s.hits), time.monotonic()
+            pg = s.open()
+            ok = updated(pg)
+            check(f"{n} [{engine}] file back: the next opening updates", ok, "" if ok else why_not_updated(s, pg, before, t0))
         s.close()
 
     s = Site(b, precache_ms=1500)

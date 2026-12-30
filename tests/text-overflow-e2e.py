@@ -61,13 +61,13 @@ def app_toasts(app_js=os.path.join(os.path.dirname(os.path.abspath(__file__)), '
     hand-copied lists here and in mobile-text-shots.py had drifted from the
     app). Literal `showToast('…'` calls, plus the relay-error `msg='…'` variants
     shown as '⚠ '+msg; the bare '⚠ ' prefix itself and the numeric
-    'Erreur relais HTTP <n>' (sampled with a 3-digit code) are expanded here."""
+    'Relais en panne (<n>)' (sampled with a 3-digit code) are expanded here."""
     src = open(app_js, encoding='utf-8').read()
     lits = [t.replace("\\'", "'") for t in re.findall(r"showToast\('((?:[^'\\]|\\.)*)'", src)]
     out = [t for t in lits if t.strip() != '⚠']
     out += ['⚠ ' + m for m in re.findall(r"msg='((?:[^'\\]|\\.)*)';", src)]
-    if "msg='Erreur relais HTTP '+r.status" in src:
-        out.append('⚠ Erreur relais HTTP 503')
+    if "msg='Relais en panne ('+r.status" in src:
+        out.append('⚠ Relais en panne (503) — réessaie')
     return sorted(set(out))
 
 

@@ -182,10 +182,16 @@ code. Don't undo them without re-bisecting:
   has actually detected a new SW — they don't trigger the detection.
 
 - **SW install has two non-obvious requirements stacked:**
-  1. `cache.addAll(FILES)` is all-or-nothing — a 404 or network blip on
-     any single asset kills the whole install and the previous SW stays
-     in control. Use `Promise.all(FILES.map(f => c.add(...).catch(...)))`
-     to degrade gracefully per file.
+  1. **A missing file blocks the install only if the app needs it to
+     start** (`ESSENTIAL` in `sw.js`: the page and the scripts
+     `index.html` loads). The previous complete version then stays in
+     control until the next update check. Every other file (icons, fonts,
+     side pages) stays optional. Neither extreme works: `cache.addAll`
+     lets a missing icon block the update, and tolerating every file
+     replaced a complete cache with a partial one, so the next opening on
+     a silent network stayed on the splash logo (2026-12-30). A script
+     added to `index.html` goes into `ESSENTIAL` too. Pinned by
+     `tests/update-safety-e2e.py`.
   2. Plain `c.add(url)` routes the asset fetch through the browser HTTP
      cache, which can hand back a stale older copy and silently precache
      it into the brand-new CACHE — defeating the whole point of the

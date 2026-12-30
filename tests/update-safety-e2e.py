@@ -4,6 +4,9 @@
 Before 2026-12-24 the page reloaded the moment a new worker took over, wiping
 settings being typed and possibly cancelling a wake POST in transit, and the
 footer showed the next version with a ✓ while it was still installing.
+Before 2026-12-30b an update missing a page or a script the app needs to start
+was accepted and the complete old cache deleted: with a silent network, the next
+opening stayed on the splash logo (cases 10 to 13).
 Usage: python3 tests/update-safety-e2e.py [repo_dir]
 """
 import os
@@ -47,8 +50,10 @@ def check(name, cond, got):
 class Site:
     """A served copy of the app, installed as OLD, then republished as NEW."""
 
-    def __init__(self, browser):
+    def __init__(self, browser, precache_ms=None):
+        self.precache_ms = precache_ms
         self.fail = self.hold = None
+        self.mute = None  # an Event: requests are accepted, unanswered until it is set
         self.release = threading.Event()
         self.dir = tempfile.mkdtemp()
         for f in os.listdir(REPO):
@@ -69,6 +74,9 @@ class Site:
                 f = self.path.split("?")[0].split("/")[-1]
                 # Second-grained dates: OLD and NEW written back to back gave 304.
                 del self.headers["If-Modified-Since"]
+                if site.mute:
+                    site.mute.wait(20)
+                    return
                 if f == site.hold:
                     site.release.wait(20)
                 if f == site.fail:
@@ -92,7 +100,10 @@ class Site:
     def publish(self, v):
         p = os.path.join(self.dir, "sw.js")
         t = open(p).read()
-        open(p, "w").write(re.sub(r"(var CACHE = 'plex-jqh-omv-v8-)[^']+", r"\g<1>" + v, t))
+        t = re.sub(r"(var CACHE = 'plex-jqh-omv-v8-)[^']+", r"\g<1>" + v, t)
+        if self.precache_ms:  # a hung file must not cost the real 30 s
+            t = re.sub(r"(PRECACHE_TIMEOUT_MS = )\d+", rf"\g<1>{self.precache_ms}", t)
+        open(p, "w").write(t)
 
     def open(self, page="index.html"):
         pg = self.ctx.new_page()
@@ -128,7 +139,58 @@ def updated(pg):
         return False
 
 
+def cache_names(pg):
+    return pg.evaluate("() => caches.keys()")
+
+
+def starts_offline(s):
+    """Opened from the home screen while the network accepts and never answers."""
+    muted = s.mute = threading.Event()
+    pg = s.ctx.new_page()
+    try:
+        pg.goto(s.url, wait_until="commit", timeout=5000)
+        pg.wait_for_function("() => typeof showToast === 'function'", timeout=4000)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        s.mute = None
+        muted.set()  # or a hung sw.js check would hold back every later one
+        pg.close()
+
+
+def incomplete_update_cases(b, engine):
+    for n, bad, how in (("10", "app.js", "fail"), ("11", "", "fail"), ("12", "preconnect.js", "hold")):
+        s = Site(b, precache_ms=1500)
+        setattr(s, how, bad)
+        pg = s.open()
+        pg.wait_for_timeout(4000)
+        names = cache_names(pg)
+        what = f"{bad or './'} {'hangs' if how == 'hold' else 'fails'}"
+        check(f"{n} [{engine}] {what}: only the complete old version is kept",
+              len(names) == 1 and OLD in names[0], names)
+        pg.close()
+        check(f"{n} [{engine}] {what}: the app still starts on a silent network", starts_offline(s), "blocked")
+        if n == "10":
+            s.fail = None
+            check(f"{n} [{engine}] file back: the next opening updates", updated(s.open()), "still old")
+        s.close()
+
+    s = Site(b, precache_ms=1500)
+    s.hold = "icon-512-v4.png"
+    pg = s.open()
+    check(f"13 [{engine}] an icon hangs: the update still goes through", updated(pg), footer(pg))
+    pg.close()
+    check(f"13 [{engine}] and the app starts on a silent network", starts_offline(s), "blocked")
+    s.close()
+
+
 with sync_playwright() as p:
+    for engine in os.environ.get("PWA_ENGINES", "chromium,webkit").split(","):
+        b = getattr(p, engine).launch()
+        incomplete_update_cases(b, engine)
+        b.close()
+
     b = p.chromium.launch()
 
     s = Site(b)

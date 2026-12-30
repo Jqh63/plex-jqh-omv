@@ -1597,6 +1597,7 @@ function checkStatus(){
       // itself (wakeFailedByRelay false) is not the relay's to retract.
       wakeFailed=false;wakeFailedByRelay=false;
     }
+    if(res.waking&&wolSent)wakeSeenByRelay=true;
     // v8.7 asymmetric verdict commit. UP commits green instantly and resets the
     // down streak. DOWN is held: the first live "down" paints orange and fires
     // ONE fast re-probe; red is committed only once DOWN_CONFIRM consecutive
@@ -1808,7 +1809,7 @@ function setFallbackState(){
   if(!config||!config.mac)return;
   var link=document.getElementById('fallbackLink');
   var a=document.getElementById('fallbackLinkA');
-  link.classList.remove('promoted','warn');
+  link.classList.remove('promoted','warn','idle');
   // v8.53 — promote on ANY failed wake, not just an unreachable relay: a wake
   // that timed out, a 401/403 or a 502 are exactly when the manual page helps
   // most, and none of them used to promote it.
@@ -1822,6 +1823,9 @@ function setFallbackState(){
     }
   }else{
     a.textContent='Réveil ne marche pas ? Réveil manuel';
+    // 2026-12-30 — nothing to wake while the server is on. cardKind, because
+    // setUnknown() leaves isOnline as it was.
+    if(isOnline&&cardKind==='verdict')link.classList.add('idle');
   }
 }
 
@@ -2069,22 +2073,36 @@ function clearWolPoll(){
 // (v8.47). Strict 401/403/network handling so a misconfigured token
 // surfaces immediately instead of waiting for the 5-min timeout.
 var wolPosting=false; // true while the wake POST is in transit (reloadWhenIdle)
+// 2026-12-30 — a POST that never answers used to leave the 5 min countdown
+// running on a wake that had never left. 30 s, far above a cold handshake: this
+// POST once took 7 s to reach the relay (2026-08-21) and must survive that.
+var WOL_POST_TIMEOUT_MS=30000;
+var wolAttempt=0;
+var wakeSeenByRelay=false; // the relay reported a wake since our tap
 function postWol(){
-  // v8.77 — deliberately does NOT warm lastRelayAnswerAt (see probeBudgetMs),
-  // and carries no AbortController of its own: a wake is a user-initiated
-  // one-shot that must survive exactly the cold handshake that motivated the
-  // cold budget (IRL 2026-08-21: this POST took 7 s to reach the relay and is
-  // the only reason the wake happened at all). Leaving the next /status COLD is
-  // the conservative side of the trade — worst case it waits 15 s instead of 8.
+  // v8.77 — deliberately does NOT warm lastRelayAnswerAt (see probeBudgetMs).
+  // Leaving the next /status COLD is the conservative side of the trade — worst
+  // case it waits 15 s instead of 8.
+  var attempt=++wolAttempt;
+  var ctrl=new AbortController(),timer=setTimeout(function(){ctrl.abort();},WOL_POST_TIMEOUT_MS);
+  // True when this answer no longer matters: a newer attempt owns the screen, or
+  // the wake it belonged to is over (server up, given up, app restarted).
+  var settle=function(){
+    clearTimeout(timer);
+    if(attempt!==wolAttempt)return true;
+    wolPosting=false;
+    return !wolSent;
+  };
   wolPosting=true;
+  wakeSeenByRelay=false;
   fetch(config.relay+'/wol',{
     method:'POST',
     cache:'no-store',
+    signal:ctrl.signal,
     headers:{'Content-Type':'application/json','X-Token':config.token,'X-Client-Id':CLIENT_ID},
     body:JSON.stringify({mac:macToColon(config.mac)})
   }).then(function(r){
-    wolPosting=false;
-    if(r.ok)return;
+    if(settle()||r.ok)return;
     wolSent=false;wolStartTime=0;stopCountdown();clearWolPoll();releaseWakeLock();
     if(navigator.vibrate)navigator.vibrate(300);
     // 2026-11-07 — 429 is not a failed wake: the relay is fine, it asks us to
@@ -2106,7 +2124,8 @@ function postWol(){
     showToast('⚠ '+msg,true,TOAST_LONG_MS);
     setOffline();
   }).catch(function(){
-    wolPosting=false;
+    // Only the answer was lost: the relay itself says a wake is under way.
+    if(settle()||wakeSeenByRelay)return;
     wolSent=false;wolStartTime=0;stopCountdown();clearWolPoll();releaseWakeLock();
     // 2026-11-07 — a POST that died in transit is NOT a failed wake: nothing
     // reached the home, so nothing was learned about it, and the most frequent

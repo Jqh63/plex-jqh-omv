@@ -2353,8 +2353,12 @@ if('serviceWorker' in navigator){
   };
   // updateViaCache:'none' bypasses the HTTP cache when fetching sw.js itself.
   // Without it, the browser may serve a stale sw.js for up to 24h.
+  // The explicit check waits 5 s: at once, it ran alongside the one the browser
+  // makes on page load. In WebKit, after a refused install and an opening on a
+  // silent network, the two together could leave the next install hung in
+  // `installing`, no file requested (2026-12-30, GitHub runner).
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){
-    if(reg&&reg.update)reg.update();
+    setTimeout(function(){if(reg&&reg.update)reg.update().catch(function(){});},5000);
   }).catch(function(){});
   // 1. window focus — Chrome desktop, sometimes Android PWA
   window.addEventListener('focus',forceSwCheck);

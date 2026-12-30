@@ -25,6 +25,7 @@ import os
 import sys
 import time
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
@@ -63,7 +64,7 @@ def _window(inside):
     Hardcoding the production 13h50-00h10 would make the suite pass or fail
     depending on the hour it runs — the exact class of flake that makes a
     verdict background noise."""
-    now = datetime.now()
+    now = datetime.now(ZoneInfo("Europe/Paris"))  # the home's clock (HOME_TZ in app.js)
     if inside:
         lo, hi = now - timedelta(hours=1), now + timedelta(hours=1)
     else:
@@ -77,7 +78,7 @@ def _window_ended(minutes_ago):
     only thing that distinguishes "measured after the shutdown, so the home was
     woken out of plan" from "measured before it, so the schedule has since had
     its say"."""
-    now = datetime.now()
+    now = datetime.now(ZoneInfo("Europe/Paris"))  # the home's clock (HOME_TZ in app.js)
     hi = now - timedelta(minutes=minutes_ago)
     lo = hi - timedelta(hours=3)
     return f"{lo.strftime('%Hh%M')}-{hi.strftime('%Hh%M')}"

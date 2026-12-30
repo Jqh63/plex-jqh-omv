@@ -369,10 +369,11 @@ def is_sleep(s):
 
 def _window_excluding_now(inside):
     """Return an "HHhMM-HHhMM" uptime window that either CONTAINS now (inside=True)
-    or does not (inside=False), in the browser's local clock — which is this
-    container's clock (Playwright inherits the system TZ)."""
+    or does not (inside=False), on the home's clock, which the app uses
+    whatever the browser's timezone."""
     import datetime
-    n = datetime.datetime.now()
+    from zoneinfo import ZoneInfo
+    n = datetime.datetime.now(ZoneInfo("Europe/Paris"))  # the home's clock (HOME_TZ in app.js)
     m = n.hour * 60 + n.minute
     lo, hi = ((m - 60) % 1440, (m + 60) % 1440) if inside else ((m + 60) % 1440, (m + 120) % 1440)
     f = lambda v: f"{v // 60:02d}h{v % 60:02d}"

@@ -973,8 +973,9 @@ function buildLinks(){
     resc.appendChild(rescText);
     container.appendChild(resc);
   }
+  // Quiet on purpose: an admin gesture, not one of the family's destinations.
   var cfg=document.createElement('div');
-  cfg.className='link-btn';
+  cfg.className='link-btn quiet';
   cfg.addEventListener('click',showSettings);
   var cfgIcon=document.createElement('div');
   cfgIcon.className='link-icon cfg';
@@ -2130,9 +2131,9 @@ function postWol(){
     // reader: 401/403 and 502 are the admin's problem and retrying is pointless,
     // and only "réessaie" is honest for the rest.
     var msg;
-    if(r.status===401||r.status===403)msg='Relais : accès refusé (config)';
-    else if(r.status===502)msg='Relais : serveur introuvable';
-    else msg='Erreur relais HTTP '+r.status;
+    if(r.status===401||r.status===403)msg='Réveil refusé — contacte l\'administrateur';
+    else if(r.status===502)msg='Réveil impossible — contacte l\'administrateur';
+    else msg='Relais en panne ('+r.status+') — réessaie';
     showToast('⚠ '+msg,true,TOAST_LONG_MS);
     setOffline();
   }).catch(function(){

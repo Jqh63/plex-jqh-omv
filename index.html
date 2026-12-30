@@ -233,6 +233,8 @@
   .links{width:100%;display:flex;flex-direction:column;gap:8px}
   .link-btn{width:100%;padding:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:14px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;text-decoration:none;display:flex;align-items:center;gap:12px;transition:all .15s;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .link-btn:active{background:var(--surface-hover);transform:scale(.98)}
+  .link-btn.quiet{background:transparent;border-color:transparent;padding:6px 18px;font-size:13px;color:var(--text-dim)}
+  .link-btn.quiet .link-icon{background:none}
   .link-btn.server-dependent.offline{opacity:.5}
   .link-btn.server-dependent.offline .link-icon{filter:grayscale(.6)}
   .link-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}

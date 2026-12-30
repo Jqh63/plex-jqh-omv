@@ -1809,7 +1809,7 @@ function setFallbackState(){
   if(!config||!config.mac)return;
   var link=document.getElementById('fallbackLink');
   var a=document.getElementById('fallbackLinkA');
-  link.classList.remove('promoted','warn');
+  link.classList.remove('promoted','warn','idle');
   // v8.53 — promote on ANY failed wake, not just an unreachable relay: a wake
   // that timed out, a 401/403 or a 502 are exactly when the manual page helps
   // most, and none of them used to promote it.
@@ -1823,6 +1823,9 @@ function setFallbackState(){
     }
   }else{
     a.textContent='Réveil ne marche pas ? Réveil manuel';
+    // 2026-12-30 — nothing to wake while the server is on. cardKind, because
+    // setUnknown() leaves isOnline as it was.
+    if(isOnline&&cardKind==='verdict')link.classList.add('idle');
   }
 }
 

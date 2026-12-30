@@ -1025,6 +1025,32 @@ def scenario_hung_wake_post_gives_up(p):
     return ok
 
 
+def scenario_manual_wake_link_hidden_when_up(p):
+    """'Réveil ne marche pas ?' under a server that is on answers a question
+    nobody has. Hidden there, and only there: back as soon as the home is down
+    or the status is unknown, and still an orange warning when the relay is out."""
+    _reset_clock_skew()
+    print("\n## manual-wake-link-hidden-when-up (2026-12-30)")
+    counters = {"relay": 0, "home": 0, "wol": 0}
+    shown = "() => getComputedStyle(document.getElementById('fallbackLinkA')).visibility !== 'hidden'"
+    top = "() => document.getElementById('linksContainer').getBoundingClientRect().top"
+    state = {"wol": 200, "status": "up"}
+    b, ctx, page = _open(p, state, counters)
+    ok = check("server on → link hidden", is_green(card(page)) and not page.evaluate(shown))
+    up_top = page.evaluate(top)
+    page.evaluate("() => { relayReachable=false; setFallbackState(); }")
+    ok &= check("server on, relay out → warning shown", page.evaluate(shown))
+    page.evaluate("() => { relayReachable=true; setFallbackState(); setUnknown(); }")
+    ok &= check("status unknown → link shown", page.evaluate(shown))
+    state["status"] = "down"
+    page.wait_for_timeout(13000)
+    s = card(page)
+    ok &= check("server off → link shown", s["label"] == "Éteint" and page.evaluate(shown), s["label"])
+    ok &= check("nothing below moves", abs(page.evaluate(top) - up_top) <= 1)
+    b.close()
+    return ok
+
+
 def main():
     print("=" * 72)
     print(f"WAKE-path E2E (v8.31 + v8.32) — engine={ENGINE} base={PWA_BASE}")
@@ -1049,6 +1075,7 @@ def main():
         ok &= scenario_unsent_wake_does_not_blame_the_admin(p)
         ok &= scenario_relay_failure_signal_expiry_is_followed(p)
         ok &= scenario_hung_wake_post_gives_up(p)
+        ok &= scenario_manual_wake_link_hidden_when_up(p)
 
     print("\n" + "=" * 72)
     print("ALL PASS" if ok else "FAILURES — see above")

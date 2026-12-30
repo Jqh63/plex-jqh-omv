@@ -548,11 +548,22 @@ function parseWindow(s){
   if(!m)return null;
   return {start:(+m[1])*60+(+m[2]),end:(+m[3])*60+(+m[4])};
 }
+// 2026-12-30 — the window is the HOME's clock, not the phone's: abroad, the two
+// differ. Same default as the relay (KEEPALIVE_TZ).
+var HOME_TZ='Europe/Paris';
+function homeMinutes(d){
+  try{
+    var m={};
+    new Intl.DateTimeFormat('en-GB',{timeZone:HOME_TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+      .formatToParts(d).forEach(function(x){m[x.type]=+x.value;});
+    return m.hour*60+m.minute;
+  }catch(e){return d.getHours()*60+d.getMinutes();}
+}
 // true/false = now inside/outside the configured window; null = no window set.
 function inUptimeWindow(){
   var w=parseWindow(config&&config.window);
   if(!w)return null;
-  var d=new Date(),n=d.getHours()*60+d.getMinutes();
+  var n=homeMinutes(new Date());
   return w.start<=w.end?(n>=w.start&&n<w.end):(n>=w.start||n<w.end);
 }
 // v8.71 — wall-clock instant at which the uptime window most recently CLOSED
@@ -566,15 +577,16 @@ function windowEndedAtMs(){
   var w=parseWindow(config&&config.window);
   if(!w)return null;
   var now=new Date();
-  var end=new Date(now.getFullYear(),now.getMonth(),now.getDate(),
-                   Math.floor(w.end/60),w.end%60,0,0);
-  if(end.getTime()>now.getTime())end.setDate(end.getDate()-1);
-  return end.getTime();
+  var sinceMin=(homeMinutes(now)-w.end+1440)%1440;
+  return now.getTime()-now.getTime()%60000-sinceMin*60000;
 }
+// In the phone's own time: what its owner reads on their clock.
 function windowStartLabel(){
   var w=parseWindow(config&&config.window);
   if(!w)return '';
-  return ('0'+Math.floor(w.start/60)).slice(-2)+'h'+('0'+(w.start%60)).slice(-2);
+  var d=new Date(),shift=d.getHours()*60+d.getMinutes()-homeMinutes(d);
+  var s=(w.start+shift+2880)%1440;
+  return ('0'+Math.floor(s/60)).slice(-2)+'h'+('0'+(s%60)).slice(-2);
 }
 // v8.59 — a toast ACKNOWLEDGES A GESTURE; what describes a STATE belongs on the
 // tile, where it persists. Hence no "— réveil manuel ↓" tails (setFallbackState

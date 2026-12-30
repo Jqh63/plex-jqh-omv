@@ -33,6 +33,7 @@ in mind before trusting any number it prints:
 """
 import asyncio, json, os, re, sys, time
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 
 from playwright.async_api import async_playwright
@@ -85,7 +86,7 @@ SCENARIOS = [
 
 
 def window_open():
-    now = datetime.now()
+    now = datetime.now(ZoneInfo("Europe/Paris"))  # the home's clock (HOME_TZ in app.js)
     return (f"{(now - timedelta(hours=1)).strftime('%Hh%M')}-"
             f"{(now + timedelta(hours=1)).strftime('%Hh%M')}")
 

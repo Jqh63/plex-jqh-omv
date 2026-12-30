@@ -2,31 +2,60 @@
 // jour>. La generation ne bouge que sur une refonte de fond adossee a un ADR ;
 // la date bouge a chaque deploiement. Parse par version.js, affiche en pied de
 // page. Convention detaillee : CLAUDE.md § Versioning and propagation.
-var CACHE = 'plex-jqh-omv-v8-2026-12-30a';
+var CACHE = 'plex-jqh-omv-v8-2026-12-30b';
 var FILES = ['./', './app.js', './version.js', './preconnect.js', './install-hint.js', './fallback.html', './fallback.js', './debug.html', './debug.js', './manifest.json', './dm-sans-latin-v17.woff2', './jetbrains-mono-latin-v24.woff2', './icon-192-v4.png', './icon-512-v4.png', './icon-maskable-v3.png', './icon-monochrome-v3.png'];
 
-// Two non-obvious requirements stacked here:
-// 1. addAll is all-or-nothing — a single 404/timeout/network blip kills
-//    the whole precache. Fetch individually + per-file catch so a slow
-//    asset can't lock the user out of the new version.
+// What index.html needs to start: the page and the scripts it loads. The rest
+// (icons, fonts, side pages) is fetched on demand when missing.
+var ESSENTIAL = ['./', './app.js', './version.js', './preconnect.js', './install-hint.js'];
+// Per file, body included: a request that hangs must not hold the update.
+var PRECACHE_TIMEOUT_MS = 30000;
+
+// Three non-obvious requirements stacked here:
+// 1. An ESSENTIAL file that is missing fails the install, so the previous
+//    complete version stays in place; the browser retries at the next update
+//    check. Until 2026-12-30 every file was optional: a partial cache replaced
+//    a complete one, and the next opening on a silent network stayed on the
+//    splash logo. The other files stay tolerant: addAll would let a missing
+//    icon lock the user out of the new version.
 // 2. By default a plain fetch goes through the browser HTTP cache, which
 //    can serve a stale older copy of the asset and silently precache it
 //    into our brand-new CACHE — defeating the whole point of the bump.
 //    Wrap each URL in Request(..., { cache: 'reload' }) to force a fresh
 //    network read for every precached asset.
-//
-// 2026-12-24 — the cache is created only once every fetch has settled. Its name
-// is what version.js shows: created first, it announced the next version (with
-// a ✓) while the old one was still running. Still tolerant per file (1.).
+// 3. 2026-12-24 — the cache is created only once every fetch has settled. Its
+//    name is what version.js shows: created first, it announced the next
+//    version (with a ✓) while the old one was still running.
+function isEssential(f) { return ESSENTIAL.indexOf(f) >= 0; }
+
+function fetchFile(f) {
+  var ctrl = new AbortController();
+  var timer = setTimeout(function(){ ctrl.abort(); }, PRECACHE_TIMEOUT_MS);
+  return fetch(new Request(f, { cache: 'reload', signal: ctrl.signal })).then(function(r){
+    if (!r.ok) throw new Error(f + ' HTTP ' + r.status);
+    // Read a copy to the end: headers alone do not prove the file arrived.
+    return r.clone().arrayBuffer().then(function(){ return r; });
+  }).then(function(r){ clearTimeout(timer); return r; }, function(err){
+    clearTimeout(timer);
+    if (isEssential(f)) throw err;
+    return null;
+  });
+}
+
 function precache() {
-  return Promise.all(FILES.map(function(f){
-    return fetch(new Request(f, { cache: 'reload' }))
-      .then(function(r){ return r.ok ? r : null; }, function(){ return null; });
-  })).then(function(resps){
-    return caches.open(CACHE).then(function(c){
-      return Promise.all(resps.map(function(r, i){
-        return r && c.put(FILES[i], r).catch(function(){});
-      }));
+  return Promise.all(FILES.map(fetchFile)).then(function(resps){
+    return caches.has(CACHE).then(function(existed){
+      return caches.open(CACHE).then(function(c){
+        return Promise.all(resps.map(function(r, i){
+          return r && c.put(FILES[i], r).catch(function(err){
+            if (isEssential(FILES[i])) throw err;
+          });
+        }));
+      }).catch(function(err){
+        // Storage refused an essential file: leave no partial cache behind,
+        // version.js would announce it.
+        return (existed ? Promise.resolve() : caches.delete(CACHE)).then(function(){ throw err; });
+      });
     });
   });
 }
@@ -50,7 +79,7 @@ self.addEventListener('activate', function(e) {
       // an eviction during the SW's lifetime still waits for the next bump.
       return caches.open(CACHE).then(function(c) {
         return c.keys().then(function(keys) {
-          return keys.length ? null : precache();
+          return keys.length ? null : precache().catch(function(){});
         });
       });
     }).then(function() {

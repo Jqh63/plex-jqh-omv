@@ -2,8 +2,8 @@
 // jour>. La generation ne bouge que sur une refonte de fond adossee a un ADR ;
 // la date bouge a chaque deploiement. Parse par version.js, affiche en pied de
 // page. Convention detaillee : CLAUDE.md § Versioning and propagation.
-var CACHE = 'plex-jqh-omv-v8-2026-12-30e';
-var FILES = ['./', './app.js', './version.js', './preconnect.js', './install-hint.js', './fallback.html', './fallback.js', './debug.html', './debug.js', './manifest.json', './dm-sans-latin-v17.woff2', './jetbrains-mono-latin-v24.woff2', './icon-192-v4.png', './icon-512-v4.png', './icon-maskable-v3.png', './icon-monochrome-v3.png'];
+var CACHE = 'plex-jqh-omv-v8-2026-12-31a';
+var FILES = ['./', './app.js', './version.js', './preconnect.js', './install-hint.js', './fallback.html', './fallback.js', './debug.html', './debug.js', './manifest.json', './dm-sans-latin-v17.woff2', './jetbrains-mono-latin-v24.woff2', './icon-192-v5.png', './icon-512-v5.png', './icon-maskable-v5.png', './icon-monochrome-v5.png'];
 
 // What index.html needs to start: the page and the scripts it loads. The rest
 // (icons, fonts, side pages) is fetched on demand when missing.

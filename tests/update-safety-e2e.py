@@ -194,7 +194,7 @@ def incomplete_update_cases(b, engine):
         s.close()
 
     s = Site(b, precache_ms=1500)
-    s.hold = "icon-512-v4.png"
+    s.hold = "icon-512-v5.png"
     pg = s.open()
     check(f"13 [{engine}] an icon hangs: the update still goes through", updated(pg), footer(pg))
     pg.close()
@@ -244,7 +244,7 @@ with sync_playwright() as p:
     s.close()
 
     s = Site(b)
-    s.hold = "icon-512-v4.png"
+    s.hold = "icon-512-v5.png"
     s.open().wait_for_timeout(1200)
     pg = s.open()
     pg.wait_for_timeout(1200)
@@ -253,7 +253,7 @@ with sync_playwright() as p:
     s.close()
 
     s = Site(b)
-    s.hold = "icon-512-v4.png"
+    s.hold = "icon-512-v5.png"
     fresh = b.new_context()
     fresh.add_init_script(FAKE_RELAY)
     pg = fresh.new_page()

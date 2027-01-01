@@ -289,9 +289,9 @@ $mac=[byte[]]-split('AABBCCDDEEFF' -replace '..','0x$0 ');$u=New-Object Net.Sock
 
 ## Technical notes
 
-- URL params are never cleaned (required for iOS standalone — separate localStorage)
+- URL params are stored in localStorage, then removed from the address bar (`history.replaceState`) so the shared token does not linger there
 - Service worker uses `ignoreSearch: true` to match cache with query params
-- `skipWaiting` + `clients.claim` + `controllerchange` listener for seamless updates
+- `skipWaiting` + `clients.claim` + `controllerchange` listener for seamless updates; an update missing an essential file is refused and the previous complete version stays in place
 - WoL sent via `fetch POST` to your self-hosted relay (browsers cannot send UDP directly — see [Relay](#relay-required-for-wol))
 - Primary status check is `fetch GET <relay>/status` — true JSON verdict `{up,stale,age_s}` read (no `no-cors` blind spot); relay reachability derived from the same fetch (answered vs transport failure). `GET /health` / `/health/deep` are hit only by the settings "Tester le relais" button
 - Direct status check on the media server (`fetch` with `mode: 'no-cors'`: opaque response = up, network error = down) is used **only in relay-less mode**. With a relay configured, a failed `/status` yields "Statut inconnu", never a verdict (v8.65)
